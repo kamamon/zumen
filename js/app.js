@@ -13,7 +13,7 @@
   function load() {
     try { st = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { st = {}; }
     st.q = st.q || {}; st.ch = st.ch || {}; st.rd = st.rd || {}; st.kz = st.kz || {}; st.df = st.df || {};
-    st.days = st.days || []; st.rank = st.rank || 0; st.cx = st.cx || {}; st.cmp = st.cmp || {};
+    st.days = st.days || []; st.rank = st.rank || 0; st.cx = st.cx || {}; st.cmp = st.cmp || {}; st.rs = st.rs || {};
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* 保存できない環境でも遊べる */ } }
   const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -176,13 +176,13 @@
   }
   function vChapter(id) {
     const c = CHAPTERS.find(x => x.id === id); if (!c) return vLearn();
-    const no = chOf(c.course).indexOf(c) + 1, s = chStat(id), rec = st.ch[id] || {};
+    const no = chOf(c.course).indexOf(c) + 1, s = chStat(id), rec = st.ch[id] || {}, tn = Math.min(10, BANK[id].length);
     const ls = c.lessons.map((l, i) => '<button class="item" data-go="lesson/' + id + '/' + i + '"><span class="no" style="font-size:.95rem">' + (i + 1) + '</span><span class="body"><b>' + l.t + '</b></span>' +
       '<span class="state">' + (st.rd[id + '-' + i] ? '<span class="tag">読了</span>' : '') + '</span></button>').join('');
     render(head('第' + no + '章 ' + c.title, c.sub) +
       '<div class="list">' + ls + '</div>' +
       '<div class="stack" style="margin-top:14px">' +
-      '<button class="btn pri" id="test">確認テストを受ける(10問)<small>' + (rec.cleared ? '承認印あり。最高 ' + rec.best + '/10' : '8問正解で承認印') + '</small></button>' +
+      '<button class="btn pri" id="test">確認テストを受ける(' + tn + '問)<small>' + (rec.cleared ? '承認印あり。最高 ' + rec.best + '/' + tn : Math.ceil(tn * PASS) + '問正解で承認印') + '</small></button>' +
       '<button class="btn" id="drill">この章の全問ドリル<small>' + s.n + '問中 ' + s.ok + '問を習得</small></button></div>', 'learn');
     $('#test').addEventListener('click', () => startQuiz({ title: '第' + no + '章 確認テスト', qs: choose(BANK[id], 10), chapter: id }));
     $('#drill').addEventListener('click', () => startQuiz({ title: '第' + no + '章 全問ドリル', qs: choose(BANK[id], BANK[id].length) }));
@@ -266,6 +266,7 @@
         if (pass && st.rank < cfg.rank + 1) { st.rank = cfg.rank + 1; save(); }
         extra = pass ? '<p><span class="bigstamp">合格</span></p><p>' + RANKS[cfg.rank].n + '「' + RANKS[cfg.rank].t + '」に合格しました。</p>' : '<p>合格まであと ' + (Math.ceil(n * PASS) - okN) + '問。間違えた問題を復習して、もう一度。</p>';
       }
+      if (cfg.sheet) { st.rs[cfg.sheet] = Math.max(st.rs[cfg.sheet] || 0, okN); save(); }
       if (cfg.course) { if (pass) { st.cx[cfg.course] = 1; save(); }
         extra = pass ? '<p><span class="bigstamp">修了</span></p><p>「' + COURSES.find(c => c.id === cfg.course).t + '」コースを修了しました。</p>' : '<p>修了まであと ' + (Math.ceil(n * PASS) - okN) + '問。章の確認テストで固めてから、もう一度。</p>'; }
       render('<div class="pagehead"><div><h1>結果</h1><p class="sub">' + esc(cfg.title) + '</p></div></div>' +
@@ -473,6 +474,7 @@
     const sets = MODELS.map(m => '<button class="item" data-go="rd/' + m.id + '"><span class="body"><b>' + m.name + '</b><span>' + Dwg.sheets(m).map(s => s[0]).join('・') + '</span></span></button>').join('');
     render('<div class="pagehead"><div><h1>読む</h1><p class="sub">本格的な図面を行き来して読み解く。図面から立体を思い描く。</p></div></div>' +
       '<h2 style="margin-top:12px">図面セットを読む</h2><p class="sub">伏図で符号を読み、リストで断面を引き、軸組図で高さを確かめる。問題は毎回変わります。</p><div class="list" style="margin-top:8px">' + sets + '</div>' +
+      '<h2 style="margin-top:18px">詳細図・設備図・配置図を読む</h2><p class="sub">矩計図、平面詳細図、給排水、電気、配置図。1枚ずつ、凡例や表と行き来して読む。</p><div class="list" style="margin-top:8px">' + SHEETSETS.map(m => '<button class="item" data-go="rd/' + m.id + '"><span class="body"><b>' + m.name + '</b><span>' + m.sheets.map(s => s[0]).join('・') + '</span></span><span class="state">' + (st.rs && st.rs[m.id] ? '<span class="tag">最高 ' + st.rs[m.id] + '問</span>' : '') + '</span></button>').join('') + '</div>' +
       '<h2 style="margin-top:18px">図面から形を当てる</h2><div class="stack" style="margin-top:8px">' +
       '<button class="btn" data-so="three">三面図から立体を当てる<small>平面図・正面図・側面図 → 立体</small></button>' +
       '<button class="btn" data-so="view">立体から図を当てる<small>立体 → 平面図・正面図・側面図</small></button>' +
@@ -483,10 +485,12 @@
     $$('[data-so]', view).forEach(b => b.addEventListener('click', () => startQuiz({ title: tt[b.dataset.so], qs: Solid[b.dataset.so](b.dataset.so === 'mix' ? 10 : 8) })));
   }
   function vSet(id) {
-    const m = MODELS.find(x => x.id === id); if (!m) return vRead();
+    const m = MODELS.find(x => x.id === id) || SHEETSETS.find(x => x.id === id); if (!m) return vRead();
+    const fixed = !!m.qs, n = fixed ? Math.min(10, m.qs.length) : 10;
     render(head(m.name, '図面セット。タブで図面を切り替え、「拡大」で細部を見る') + '<section class="sheet flat" style="margin-top:8px"><p>' + m.note + '</p></section>' + Dwg.viewer(m, 0) +
-      '<div class="stack" style="margin-top:14px"><button class="btn pri" id="rq">読解ドリル(10問)<small>伏図・軸組図・リストを行き来して答える</small></button><button class="btn" data-go="cmp/' + m.id + '">この建物で照合チェック</button></div>', 'read');
-    $('#rq').addEventListener('click', () => startQuiz({ title: '読解：' + m.name, qs: Dwg.readQs(m, 10) }));
+      '<div class="stack" style="margin-top:14px"><button class="btn pri" id="rq">読解ドリル(' + n + '問)<small>' + (fixed ? '図面と表を行き来して答える。' + m.qs.length + '問から出題' : '伏図・軸組図・リストを行き来して答える') + '</small></button>' +
+      (fixed ? '' : '<button class="btn" data-go="cmp/' + m.id + '">この建物で照合チェック</button>') + '</div>', 'read');
+    $('#rq').addEventListener('click', () => startQuiz({ title: '読解：' + m.name, qs: Dwg.readQs(m, n), sheet: fixed ? m.id : null }));
   }
   function vKz(id) {
     const k = KENZU.find(x => x.id === id); if (!k) return vKenzu();
