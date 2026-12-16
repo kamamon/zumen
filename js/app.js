@@ -13,7 +13,7 @@
   function load() {
     try { st = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { st = {}; }
     st.q = st.q || {}; st.ch = st.ch || {}; st.rd = st.rd || {}; st.kz = st.kz || {}; st.df = st.df || {};
-    st.days = st.days || []; st.rank = st.rank || 0;
+    st.days = st.days || []; st.rank = st.rank || 0; st.cx = st.cx || {}; st.cmp = st.cmp || {};
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* 保存できない環境でも遊べる */ } }
   const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -38,11 +38,11 @@
   function norm(r, id) {
     if (r[0] === '#') return { id: id, type: 'order', q: r[1], items: r[2], exp: r[3] };
     if (typeof r[1] === 'boolean') return { id: id, type: 'tf', q: r[0], a: r[1], exp: r[2] };
-    return { id: id, type: 'mc', q: r[0], opts: r.slice(1, 5), exp: r[5] };
+    return { id: id, type: 'mc', q: r[0], opts: r.slice(1, r.length - 1), exp: r[r.length - 1] };
   }
   function build() {
     CHAPTERS.forEach(function (ch) {
-      const arr = (QUIZ[ch.id] || []).map((r, i) => norm(r, ch.id + '-' + i));
+      const arr = (ch.quiz || QUIZ[ch.id] || []).map((r, i) => norm(r, ch.id + '-' + i));
       (ch.sym || []).forEach(function (g) {
         const list = SYM.filter(s => s.g === g);
         list.forEach(function (s) {
@@ -55,7 +55,8 @@
     });
   }
   function prep(q) {
-    const o = { id: q.id, exp: q.exp, ch: q.ch };
+    if (q.type === 'raw') return q;
+    const o = { id: q.id, exp: q.exp, ch: q.ch }; if (q.fig) o.fig = q.fig;
     if (q.type === 'mc') {
       o.kind = 'choice'; o.q = esc(q.q);
       o.opts = shuffle(q.opts.map((t, i) => ({ h: q.html ? t : esc(t), ok: i === 0 })));
@@ -116,62 +117,64 @@
   }
   function route() {
     const p = (location.hash || '#home').slice(1).split('/');
-    const R = { home: vHome, learn: vLearn, ch: vChapter, lesson: vLesson, q: vQuiz, exam: vExam, draft: vDraft, board: vBoard, kenzu: vKenzu, kz: vKz, ref: vRef };
+    const R = { course: vCourse, read: vRead, rd: vSet, cmp: vCmp, home: vHome, learn: vLearn, ch: vChapter, lesson: vLesson, q: vQuiz, exam: vExam, draft: vDraft, board: vBoard, kenzu: vKenzu, kz: vKz, ref: vRef };
     (R[p[0]] || vHome)(p[1], p[2]);
   }
 
   /* ---------- ホーム ---------- */
-  function rankName() { return st.rank ? RANKS[st.rank - 1].n + ' ' + RANKS[st.rank - 1].t : '無級'; }
+  const chOf = id => CHAPTERS.filter(c => c.course === id);
+  function rankName() {
+    const cd = COURSES.filter(c => c.id !== 'base' && st.cx[c.id]).length, all = COURSES.filter(c => c.id !== 'base' && chOf(c.id).length).length;
+    if (st.rank >= RANKS.length && cd) return cd >= all ? '免許皆伝' : cd + '段';
+    return st.rank ? RANKS[st.rank - 1].n + ' ' + RANKS[st.rank - 1].t : '無級';
+  }
   function vHome() {
-    const tot = ALL.length, ok = ALL.filter(q => learned(q.id)).length;
-    const wk = ALL.filter(q => weak(q.id)).length;
-    const nextCh = CHAPTERS.find(c => !(st.ch[c.id] && st.ch[c.id].cleared));
-    const d = new Date();
-    const stamps = CHAPTERS.map((c, i) => '<span class="stamp' + (st.ch[c.id] && st.ch[c.id].cleared ? ' on' : '') + '" title="第' + (i + 1) + '章">' + (i + 1) + '</span>').join('');
+    const tot = ALL.length, ok = ALL.filter(q => learned(q.id)).length, wk = ALL.filter(q => weak(q.id)).length;
+    let ordered = []; COURSES.forEach(co => { ordered = ordered.concat(chOf(co.id)); });
+    const nextCh = ordered.find(c => !(st.ch[c.id] && st.ch[c.id].cleared)), clN = CHAPTERS.filter(c => st.ch[c.id] && st.ch[c.id].cleared).length;
+    const stamps = COURSES.filter(c => chOf(c.id).length).map(c => '<span class="stamp' + (st.cx[c.id] ? ' on' : '') + '" title="' + c.t + '">' + c.t[0] + '</span>').join('');
     const steps = ['①基準線', '②壁', '③開口部', '④寸法', '⑤文字・図名'].map((s, i) => '<span style="animation-delay:' + (0.2 + i * 0.7) + 's">' + s + '</span>').join('');
     let nextBtn;
-    if (nextCh) {
-      const i = CHAPTERS.indexOf(nextCh) + 1;
-      nextBtn = '<button class="btn pri" data-go="ch/' + nextCh.id + '">第' + i + '章「' + nextCh.title + '」を学ぶ<small>講義を読んで、確認テストで承認印をもらう</small></button>';
-    } else if (st.rank < RANKS.length) {
-      nextBtn = '<button class="btn pri" data-go="exam">' + RANKS[st.rank].n + 'の昇級試験を受ける<small>全章の承認印がそろいました</small></button>';
-    } else {
-      nextBtn = '<button class="btn pri" data-go="kenzu">検図で腕を保つ<small>1級合格、おめでとうございます</small></button>';
-    }
+    if (nextCh) { const co = COURSES.find(c => c.id === nextCh.course); nextBtn = '<button class="btn pri" data-go="ch/' + nextCh.id + '">' + co.t + '「' + nextCh.title + '」を学ぶ<small>講義を読んで、確認テストで承認印をもらう</small></button>'; }
+    else nextBtn = '<button class="btn pri" data-go="read">図面を読んで腕を保つ<small>全章の承認印がそろいました</small></button>';
     render(
       '<div class="drawing"><div class="frame"><i class="cm t"></i><i class="cm b"></i><i class="cm l"></i><i class="cm r"></i>' +
-      '<div class="hero' + (heroShown ? ' still' : '') + '"><h1>図面道場</h1><p class="sub">JISと建築図面のきまりを、読める・引ける・見抜ける、まで。</p>' + HERO +
-      '<div class="steps">' + steps + '</div></div>' +
-      '<div class="titleblock">' +
-      '<div class="k">工事名称</div><div class="v wide">図面マスター修行</div>' +
+      '<div class="hero"><h1>図面道場</h1><p class="sub">どんな現場の図面も、読める・引ける・見抜ける、まで。</p>' + HERO + '<div class="steps">' + steps + '</div></div>' +
+      '<div class="titleblock"><div class="k">工事名称</div><div class="v wide">図面マスター修行</div>' +
       '<div class="k">現在の級</div><div class="v">' + rankName() + '</div><div class="k">習得</div><div class="v num end">' + ok + ' / ' + tot + '問</div>' +
-      '<div class="k">連続</div><div class="v num">' + streak() + '日</div><div class="k">日付</div><div class="v num end">' + d.getFullYear() + '.' + (d.getMonth() + 1) + '.' + d.getDate() + '</div>' +
-      '<div class="k last">承認印</div><div class="v wide last"><div class="stamps">' + stamps + '</div></div>' +
-      '</div></div></div>' +
+      '<div class="k">章の印</div><div class="v num">' + clN + ' / ' + CHAPTERS.length + '</div><div class="k">連続</div><div class="v num end">' + streak() + '日</div>' +
+      '<div class="k last">修了印</div><div class="v wide last"><div class="stamps">' + stamps + '</div></div></div></div></div>' +
       '<div class="stack" style="margin-top:14px">' + nextBtn +
       '<button class="btn" id="weakBtn"' + (wk ? '' : ' disabled') + '>間違えた問題を復習する<small>' + (wk ? '残り ' + wk + '問' : '今はありません') + '</small></button>' +
-      '<button class="btn" data-go="exam">昇級試験<small>' + (st.rank < RANKS.length ? '次は ' + RANKS[st.rank].n + '(' + RANKS[st.rank].t + ')' : 'すべて合格済み') + '</small></button>' +
-      '<div class="row"><button class="btn" data-go="draft">製図板で引く</button><button class="btn" data-go="kenzu">赤ペンで検図</button></div>' +
-      '<button class="btn ghost" data-go="ref">現場ポケット辞典<small>記号・略語・早見表・計算。電波がなくても開けます</small></button>' +
-      '</div>', 'home');
+      '<div class="row"><button class="btn" data-go="read">本格図面を読む</button><button class="btn" id="hSolid">形を当てる</button></div>' +
+      '<div class="row"><button class="btn" data-go="draft">製図板・製図テスト</button><button class="btn" data-go="kenzu">検図・修正指示</button></div>' +
+      '<button class="btn" data-go="exam">昇級試験<small>' + (st.rank < RANKS.length ? '次は ' + RANKS[st.rank].n + '(' + RANKS[st.rank].t + ')' : '1級合格済み。コース修了で段位が上がります') + '</small></button>' +
+      '<button class="btn ghost" data-go="ref">現場ポケット辞典<small>記号・略語・早見表・計算。電波がなくても開けます</small></button></div>', 'home');
     if (heroShown) $$('.hero .st, .steps span', view).forEach(e => { e.style.animation = 'none'; e.style.opacity = 1; });
     heroShown = true;
-    const wb = $('#weakBtn'); if (wk) wb.addEventListener('click', () => startQuiz({ title: '間違えた問題の復習', qs: shuffle(ALL.filter(q => weak(q.id))).slice(0, 10) }));
+    if (wk) $('#weakBtn').addEventListener('click', () => startQuiz({ title: '間違えた問題の復習', qs: shuffle(ALL.filter(q => weak(q.id))).slice(0, 10) }));
+    $('#hSolid').addEventListener('click', () => startQuiz({ title: '形を当てる', qs: Solid.mix(8) }));
   }
 
   /* ---------- 学ぶ ---------- */
   function vLearn() {
-    const items = CHAPTERS.map(function (c, i) {
-      const s = chStat(c.id), cl = st.ch[c.id] && st.ch[c.id].cleared;
+    const act = COURSES.filter(c => chOf(c.id).length), nl = CHAPTERS.reduce((a, c) => a + c.lessons.length, 0);
+    const items = act.map(function (co) { const cs = chOf(co.id), cl = cs.filter(c => st.ch[c.id] && st.ch[c.id].cleared).length, ls = cs.reduce((a, c) => a + c.lessons.length, 0);
+      return '<button class="item" data-go="course/' + co.id + '"><span class="body"><b>' + co.t + '</b><span>' + co.s + '</span><span>' + cs.length + '章・講義' + ls + '本・承認印 ' + cl + '/' + cs.length + '</span>' +
+        '<span class="meter"><i style="width:' + Math.round(cl / cs.length * 100) + '%"></i></span></span><span class="state"><span class="stamp' + (st.cx[co.id] ? ' on' : '') + '">' + (st.cx[co.id] ? '修' : '') + '</span></span></button>'; }).join('');
+    render('<div class="pagehead"><div><h1>学ぶ</h1><p class="sub">' + act.length + 'コース・' + CHAPTERS.length + '章・講義' + nl + '本。基礎から始めて、担当する現場のコースへ。</p></div></div><div class="list">' + items + '</div>', 'learn');
+  }
+  function vCourse(id) {
+    const co = COURSES.find(c => c.id === id), cs = chOf(id); if (!co || !cs.length) return vLearn();
+    const items = cs.map(function (c, i) { const s = chStat(c.id), cl = st.ch[c.id] && st.ch[c.id].cleared;
       return '<button class="item" data-go="ch/' + c.id + '"><span class="no">' + (i + 1) + '</span><span class="body"><b>' + c.title + '</b><span>' + c.sub + '</span>' +
-        '<span class="meter"><i style="width:' + Math.round(s.ok / s.n * 100) + '%"></i></span></span>' +
-        '<span class="state"><span class="stamp' + (cl ? ' on' : '') + '">' + (cl ? '済' : '') + '</span></span></button>';
-    }).join('');
-    render('<div class="pagehead"><div><h1>学ぶ</h1><p class="sub">全10章。講義を読み、確認テストで8割取ると承認印がつきます。</p></div></div><div class="list">' + items + '</div>', 'learn');
+        '<span class="meter"><i style="width:' + Math.round(s.ok / Math.max(s.n, 1) * 100) + '%"></i></span></span><span class="state"><span class="stamp' + (cl ? ' on' : '') + '">' + (cl ? '済' : '') + '</span></span></button>'; }).join('');
+    render(head(co.t, co.s) + '<div class="list">' + items + '</div><div class="stack" style="margin-top:14px"><button class="btn pri" id="cx">コース修了試験(20問)<small>' + (st.cx[id] ? '修了印あり' : '8割で修了印') + '</small></button></div>', 'learn');
+    $('#cx').addEventListener('click', function () { let pool = []; cs.forEach(c => { pool = pool.concat(BANK[c.id]); }); startQuiz({ title: co.t + ' 修了試験', qs: shuffle(pool).slice(0, 20), course: id }); });
   }
   function vChapter(id) {
     const c = CHAPTERS.find(x => x.id === id); if (!c) return vLearn();
-    const no = CHAPTERS.indexOf(c) + 1, s = chStat(id), rec = st.ch[id] || {};
+    const no = chOf(c.course).indexOf(c) + 1, s = chStat(id), rec = st.ch[id] || {};
     const ls = c.lessons.map((l, i) => '<button class="item" data-go="lesson/' + id + '/' + i + '"><span class="no" style="font-size:.95rem">' + (i + 1) + '</span><span class="body"><b>' + l.t + '</b></span>' +
       '<span class="state">' + (st.rd[id + '-' + i] ? '<span class="tag">読了</span>' : '') + '</span></button>').join('');
     render(head('第' + no + '章 ' + c.title, c.sub) +
@@ -187,12 +190,12 @@
     const l = c.lessons[n], last = n === c.lessons.length - 1;
     if (!st.rd[id + '-' + n]) { st.rd[id + '-' + n] = 1; save(); }
     render(head(c.title, '講義 ' + (n + 1) + ' / ' + c.lessons.length) +
-      '<article class="sheet lesson"><h2>' + l.t + '</h2>' + fill(l.h) + '</article>' +
+      '<article class="sheet lesson"><h2>' + l.t + '</h2>' + fill(l.h != null ? l.h : lessonBody(l.b)) + '</article>' +
       '<div class="pager">' + (n > 0 ? '<button class="btn" id="prev">前へ</button>' : '') +
       (last ? '<button class="btn pri" id="next">確認テストへ</button>' : '<button class="btn pri" id="next">次へ</button>') + '</div>', 'learn', true);
     const pv = $('#prev'); if (pv) pv.addEventListener('click', () => location.replace('#lesson/' + id + '/' + (n - 1)));
     $('#next').addEventListener('click', function () {
-      if (last) { pending = { title: '第' + (CHAPTERS.indexOf(c) + 1) + '章 確認テスト', qs: choose(BANK[id], 10), chapter: id }; location.replace('#q'); }
+      if (last) { pending = { title: c.title + ' 確認テスト', qs: choose(BANK[id], 10), chapter: id }; location.replace('#q'); }
       else location.replace('#lesson/' + id + '/' + (n + 1));
     });
   }
@@ -261,6 +264,8 @@
         if (pass && st.rank < cfg.rank + 1) { st.rank = cfg.rank + 1; save(); }
         extra = pass ? '<p><span class="bigstamp">合格</span></p><p>' + RANKS[cfg.rank].n + '「' + RANKS[cfg.rank].t + '」に合格しました。</p>' : '<p>合格まであと ' + (Math.ceil(n * PASS) - okN) + '問。間違えた問題を復習して、もう一度。</p>';
       }
+      if (cfg.course) { if (pass) { st.cx[cfg.course] = 1; save(); }
+        extra = pass ? '<p><span class="bigstamp">修了</span></p><p>「' + COURSES.find(c => c.id === cfg.course).t + '」コースを修了しました。</p>' : '<p>修了まであと ' + (Math.ceil(n * PASS) - okN) + '問。章の確認テストで固めてから、もう一度。</p>'; }
       render('<div class="pagehead"><div><h1>結果</h1><p class="sub">' + esc(cfg.title) + '</p></div></div>' +
         '<section class="sheet result"><p class="score num">' + okN + '<small> / ' + n + '問 正解</small></p>' + extra +
         (wrongs.length ? '<h3 style="margin-top:14px">間違えた問題</h3><ul class="wrongs">' + wrongs.map(w => '<li>' + w.q + '<br><b>正しくは：</b>' + esc(w.a) + (w.e ? '<br><span class="sub">' + esc(w.e) + '</span>' : '') + '</li>').join('') + '</ul>' : '<p style="margin-top:10px">全問正解です。</p>') +
@@ -302,16 +307,33 @@
       return { type: 'mc', html: true, q: '「' + u[0] + '」を描く線は?', opts: [u[1]].concat(others).map(k => lnSvg(k) + ' ' + LINE_NAMES[k]), exp: u[0] + ' → ' + LINE_NAMES[u[1]] + '。' };
     });
   }
+  function dimQs(n) {
+    const r = (a, b, st) => a + Math.floor(Math.random() * ((b - a) / st + 1)) * st, out = [], N = (q, ans, unit, exp) => ({ type: 'num', q: q, ans: ans, unit: unit, exp: exp });
+    const gen = [
+      function () { const a = r(2700, 7200, 300), b = r(2700, 7200, 300), c = r(1800, 6000, 300); return N('全体寸法 ' + (a + b + c) + '。3スパンのうち2つは ' + a + ' と ' + b + '。残りの1スパンは?', c, 'mm', (a + b + c) + '−' + a + '−' + b + '=' + c + '。'); },
+      function () { const g = r(200, 600, 50), h1 = r(3000, 4200, 100), h2 = r(2800, 3800, 100); return N('1FL=GL+' + g + '、1階の階高 ' + h1 + '、2階の階高 ' + h2 + '。3FLは GL+いくつ?', g + h1 + h2, 'mm', g + '+' + h1 + '+' + h2 + '=' + (g + h1 + h2) + '。'); },
+      function () { const s = r(2730, 6370, 910), t = r(120, 200, 10); return N('通り芯間 ' + s + '。両側の壁は厚さ ' + t + ' で芯振分け。壁の内法寸法(躯体面から躯体面)は?', s - t, 'mm', '両側で半分ずつ(' + t / 2 + '×2)引く。' + s + '−' + t + '=' + (s - t) + '。'); },
+      function () { const f = r(3500, 7800, 100), k = r(30, 150, 10); return N('2FL=GL+' + f + '、床仕上げの厚さ ' + k + '。2階スラブ天端(2SL)は GL+いくつ?', f - k, 'mm', 'SL=FL−仕上げ厚。' + f + '−' + k + '=' + (f - k) + '。コンクリートを打つ高さはこちら。'); },
+      function () { const a = r(455, 1820, 455), w = r(780, 2600, 130); return N('通り芯から窓の手前の端まで ' + a + '、窓の幅 ' + w + '。通り芯から窓の奥の端までは?', a + w, 'mm', a + '+' + w + '=' + (a + w) + '。追い出し寸法は足し算で確かめる。'); },
+      function () { const k = r(170, 210, 5), n2 = r(13, 18, 1); return N('蹴上げ ' + k + '、段数 ' + n2 + '段の階段。階高はいくつ?', k * n2, 'mm', k + '×' + n2 + '=' + (k * n2) + '。階高と段数・蹴上げのつじつまは検図の定番。'); },
+      function () { const d = [50, 75, 100, 150, 200][Math.floor(Math.random() * 5)], L = r(2000, 12000, 500) ; const h = L / d; return Number.isInteger(h) ? N('勾配 1/' + d + ' で ' + L + 'mm 流す。高低差は?', h, 'mm', L + '÷' + d + '=' + h + '。') : gen[0](); },
+      function () { const H = r(3200, 4200, 100), D = r(600, 900, 50), c = r(2400, 2800, 100), a = H - D - c; return N('階高 ' + H + '、梁せい ' + D + '(梁天端=上階スラブ天端、床仕上げは無視)。天井高を ' + c + ' にすると、梁下から天井までの余裕は?(足りなければマイナス)', a, 'mm', H + '−' + D + '−' + c + '=' + a + '。' + (a < 200 ? 'ダクトや配管を通す余裕がほとんどない。' : 'この余裕に、ダクト・配管・照明・天井下地が入る。')); }
+    ];
+    for (let i = 0; i < n; i++) out.push(gen[Math.floor(Math.random() * gen.length)]()); return out;
+  }
   function vDraft() {
-    const doneN = DRAFT.filter(t => st.df[t.id]).length;
-    const tasks = DRAFT.map((t, i) => '<button class="item" data-go="board/' + t.id + '"><span class="no">' + (i + 1) + '</span><span class="body"><b>' + t.t + '</b></span><span class="state"><span class="stamp' + (st.df[t.id] ? ' on' : '') + '">' + (st.df[t.id] ? '済' : '') + '</span></span></button>').join('');
-    render('<div class="pagehead"><div><h1>引く</h1><p class="sub">線を選んで、方眼の上に平面図を引きます。正しい線種と順序が身につきます。</p></div></div>' +
-      '<h2 style="margin-top:12px">製図板 <span class="tag">' + doneN + ' / ' + DRAFT.length + '</span></h2><div class="list" style="margin-top:8px">' + tasks + '</div>' +
+    const sec = function (kind, title, sub) { const ts = DRAFT.filter(t => (t.kind || '') === kind);
+      return '<h2 style="margin-top:18px">' + title + ' <span class="tag">' + ts.filter(t => st.df[t.id]).length + ' / ' + ts.length + '</span></h2><p class="sub">' + sub + '</p><div class="list" style="margin-top:8px">' +
+        ts.map((t, i) => '<button class="item" data-go="board/' + t.id + '"><span class="no">' + (i + 1) + '</span><span class="body"><b>' + t.t + '</b></span><span class="state">' + (t.test ? '<span class="stars">' + (st.df[t.id] ? starStr(st.df[t.id]) : '') + '</span>' : '<span class="stamp' + (st.df[t.id] ? ' on' : '') + '">' + (st.df[t.id] ? '済' : '') + '</span>') + '</span></button>').join('') + '</div>'; };
+    render('<div class="pagehead"><div><h1>引く</h1><p class="sub">線を選んで方眼に図面を引く。基本、修正指示への対応、お手本なしのテスト。</p></div></div>' +
+      sec('', '製図板の基本', '線種の使い分けと作図の順序を、1つずつ。') + sec('fix', '修正指示どおりに直す', '描いてある図面を、赤入れの指示に合わせて直す。') + sec('test', '製図テスト', 'お手本なし。1回目の判定で合格すると★3つ。') +
       '<h2 style="margin-top:18px">ドリル</h2><div class="stack" style="margin-top:8px">' +
+      '<button class="btn" id="dDim">寸法を追う<small>10問。通り芯・レベル・内法・階段・梁下の計算</small></button>' +
       '<button class="btn" id="dScale">尺度の換算<small>10問。数字を入力して答える</small></button>' +
       '<button class="btn" id="dLine">線の使い分け<small>10問。用途から線を選ぶ</small></button>' +
       '<button class="btn" id="dSym">記号の描き分け<small>10問。名前から正しい記号を選ぶ</small></button>' +
       '<button class="btn" id="dOrd">手順ならべ<small>作図・施工図・検図の順序</small></button></div>', 'draft');
+    $('#dDim').addEventListener('click', () => startQuiz({ title: '寸法を追う', qs: dimQs(10) }));
     $('#dScale').addEventListener('click', () => startQuiz({ title: '尺度の換算', qs: scaleQs(10) }));
     $('#dLine').addEventListener('click', () => startQuiz({ title: '線の使い分け', qs: lineQs() }));
     $('#dSym').addEventListener('click', () => startQuiz({ title: '記号の描き分け', qs: choose(ALL.filter(q => q.type === 'pic'), 10) }));
@@ -319,13 +341,14 @@
   }
   function vBoard(id) {
     const task = DRAFT.find(t => t.id === id); if (!task) return vDraft();
-    const idx = DRAFT.indexOf(task), W = 9, H = 7, CS = 38, OX = 30, OY = 26, VW = OX + (W - 1) * CS + 16, VH = OY + (H - 1) * CS + 16;
-    const TYPES = ['C', 'S', 'D', 'K'], CLS = { K: 'k', S: 's', D: 'm d', C: 'c' };
-    const PENS = [['C', '一点鎖線'], ['K', '太い実線'], ['S', '細い実線'], ['D', '破線'], ['X', '消しゴム']];
-    const blank = () => ({ K: {}, S: {}, D: {}, C: {} });
+    const group = DRAFT.filter(t => (t.kind || '') === (task.kind || '')), idx = group.indexOf(task), gs = task.g || [9, 7];
+    const W = gs[0], H = gs[1], CS = Math.floor(304 / (W - 1)), OX = 30, OY = 26, VW = OX + (W - 1) * CS + 16, VH = OY + (H - 1) * CS + 16;
+    const TYPES = ['C', 'N', 'S', 'D', 'K'], CLS = { K: 'k', S: 's', D: 'm d', C: 'c', N: 'c2' }, nm = { K: '太い実線', S: '細い実線', D: '破線', C: '一点鎖線', N: '二点鎖線' };
+    const PENS = [['C', '一点鎖線', 'C'], ['K', '太い実線', 'K'], ['S', '細い実線', 'S'], ['D', '破線', 'D'], ['N', '二点鎖線', 'C2'], ['X', '消しゴム', '']];
+    const blank = () => ({ K: {}, S: {}, D: {}, C: {}, N: {} });
     const edges = function (x1, y1, x2, y2) { const r = []; if (y1 === y2) for (let x = Math.min(x1, x2); x < Math.max(x1, x2); x++) r.push('h' + x + ',' + y1); else for (let y = Math.min(y1, y2); y < Math.max(y1, y2); y++) r.push('v' + x1 + ',' + y); return r; };
     const expand = function (specs) { const m = blank(); specs.forEach(s => edges(s[1], s[2], s[3], s[4]).forEach(e => { m[s[0]][e] = 1; })); return m; };
-    const given = expand(task.given), need = expand(task.need); let user = blank(), pen = 'C', start = null, hint = false, solved = false;
+    const given = expand(task.given), need = expand(task.need); let user = expand(task.init || []), pen = task.init ? 'X' : 'C', start = null, hint = false, solved = false, tries = 0;
     const px = x => OX + x * CS, py = y => OY + y * CS;
     function paths(m, extra) {
       let s = '';
@@ -333,14 +356,14 @@
         let d = '';
         for (let y = 0; y < H; y++) { let a = -1; for (let x = 0; x <= W - 1; x++) { const on = x < W - 1 && m[t]['h' + x + ',' + y]; if (on && a < 0) a = x; if (!on && a >= 0) { d += 'M' + px(a) + ' ' + py(y) + 'H' + px(x); a = -1; } } }
         for (let x = 0; x < W; x++) { let a = -1; for (let y = 0; y <= H - 1; y++) { const on = y < H - 1 && m[t]['v' + x + ',' + y]; if (on && a < 0) a = y; if (!on && a >= 0) { d += 'M' + px(x) + ' ' + py(a) + 'V' + py(y); a = -1; } } }
-        if (d) s += '<path class="' + CLS[t] + ' ' + extra + '" d="' + d + '"' + (t === 'C' ? ' style="stroke-width:1.4"' : '') + '/>';
+        if (d) s += '<path class="' + CLS[t] + ' ' + extra + '" d="' + d + '"' + (t === 'C' || t === 'N' ? ' style="stroke-width:1.4"' : '') + '/>';
       });
       return s;
     }
     function svg() {
       let g = '';
       for (let x = 0; x < W; x++) g += '<text x="' + px(x) + '" y="13" class="mid sm gt">' + (x + 1) + '</text>';
-      for (let y = 0; y < H; y++) g += '<text x="10" y="' + (py(y) + 3.5) + '" class="mid sm gt">' + 'ABCDEFG'[y] + '</text>';
+      for (let y = 0; y < H; y++) g += '<text x="10" y="' + (py(y) + 3.5) + '" class="mid sm gt">' + 'ABCDEFGHIJKL'[y] + '</text>';
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) g += '<circle cx="' + px(x) + '" cy="' + py(y) + '" r="1.6" class="f" style="fill:var(--line)"/>';
       if (hint) { let d = ''; TYPES.forEach(t => Object.keys(need[t]).forEach(function (e) { const p = e.slice(1).split(','), x = +p[0], y = +p[1]; d += 'M' + px(x) + ' ' + py(y) + (e[0] === 'h' ? 'H' + px(x + 1) : 'V' + py(y + 1)); })); g += '<path d="' + d + '" style="stroke:var(--marker);stroke-width:9;stroke-linecap:round"/>'; }
       g += paths(given, '') + paths(user, 'bl');
@@ -348,11 +371,11 @@
       return svgOf(g, '0 0 ' + VW + ' ' + VH);
     }
     function draw() { $('#bd').innerHTML = svg(); }
-    render(head('製図板 ' + (idx + 1) + '：' + task.t, '線を選び、始点と終点の格子点を順にタップ(縦か横)') +
+    render(head(task.t, '線を選び、始点と終点の格子点を順にタップ(縦か横)。青い線が自分で描いた線') +
       '<section class="sheet" style="margin-top:10px"><p>' + task.h + '</p></section>' +
-      '<div class="pens">' + PENS.map(p => '<button class="pen" data-p="' + p[0] + '" aria-pressed="' + (p[0] === pen) + '"><svg class="sv" viewBox="0 0 64 12">' + (p[0] === 'X' ? '<path class="s r" d="M22 2L42 10M42 2L22 10"/>' : LNS[p[0]]) + '</svg>' + p[1] + '</button>').join('') + '</div>' +
+      '<div class="pens">' + PENS.map(p => '<button class="pen" data-p="' + p[0] + '" aria-pressed="' + (p[0] === pen) + '"><svg class="sv" viewBox="0 0 64 12">' + (p[0] === 'X' ? '<path class="s r" d="M22 2L42 10M42 2L22 10"/>' : LNS[p[2]]) + '</svg>' + p[1] + '</button>').join('') + '</div>' +
       '<div class="board" id="bd"></div><div id="msg"></div>' +
-      '<div class="stack" style="margin-top:10px"><button class="btn pri" id="chk">判定する</button><div class="row"><button class="btn ghost" id="hintB" style="text-align:center">お手本を重ねる</button><button class="btn ghost" id="clr" style="text-align:center">全部消す</button></div></div>', 'draft', true);
+      '<div class="stack" style="margin-top:10px"><button class="btn pri" id="chk">判定する</button><div class="row">' + (task.test ? '' : '<button class="btn ghost" id="hintB" style="text-align:center">お手本を重ねる</button>') + '<button class="btn ghost" id="clr" style="text-align:center">' + (task.init ? 'はじめの状態に戻す' : '全部消す') + '</button></div></div>', 'draft', true);
     draw();
     $$('.pen', view).forEach(b => b.addEventListener('click', function () { pen = b.dataset.p; start = null; $$('.pen', view).forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); }));
     $('#bd').addEventListener('click', function (ev) {
@@ -366,10 +389,10 @@
       edges(start[0], start[1], gx, gy).forEach(function (e) { if (pen === 'X') TYPES.forEach(t => { delete user[t][e]; }); else user[pen][e] = 1; });
       start = null; $('#msg').innerHTML = ''; draw();
     });
-    $('#clr').addEventListener('click', () => { user = blank(); start = null; solved = false; $('#msg').innerHTML = ''; $('#chk').style.display = ''; draw(); });
-    $('#hintB').addEventListener('click', function () { hint = !hint; this.textContent = hint ? 'お手本を隠す' : 'お手本を重ねる'; draw(); });
+    $('#clr').addEventListener('click', () => { user = expand(task.init || []); start = null; solved = false; $('#msg').innerHTML = ''; $('#chk').style.display = ''; draw(); });
+    const hb = $('#hintB'); if (hb) hb.addEventListener('click', function () { hint = !hint; this.textContent = hint ? 'お手本を隠す' : 'お手本を重ねる'; draw(); });
     $('#chk').addEventListener('click', function () {
-      const out = []; let wrongType = 0; const missE = {}, extraE = {};
+      const out = []; let wrongType = 0; const missE = {}, extraE = {}; tries++;
       TYPES.forEach(function (t) {
         Object.keys(need[t]).forEach(e => { if (!user[t][e]) (missE[e] = missE[e] || []).push(t); });
         Object.keys(user[t]).forEach(e => { if (!need[t][e]) (extraE[e] = extraE[e] || []).push(t); });
@@ -377,14 +400,13 @@
       const mc = {}, xc = {};
       Object.keys(missE).forEach(function (e) { if (extraE[e]) { wrongType++; delete extraE[e]; } else missE[e].forEach(t => { mc[t] = (mc[t] || 0) + 1; }); });
       Object.keys(extraE).forEach(e => extraE[e].forEach(t => { xc[t] = (xc[t] || 0) + 1; }));
-      const nm = { K: '太い実線', S: '細い実線', D: '破線', C: '一点鎖線' };
       if (wrongType) out.push('線の種類が違う所があります(' + wrongType + '区間)');
       Object.keys(mc).forEach(t => out.push(nm[t] + 'が足りません(' + mc[t] + '区間)'));
       Object.keys(xc).forEach(t => out.push(nm[t] + 'が余分です(' + xc[t] + '区間)'));
-      if (out.length) { $('#msg').innerHTML = '<div class="msg ng"><b>まだ直す所があります</b><ul>' + out.map(o => '<li>' + o + '</li>').join('') + '</ul></div>'; }
+      if (out.length) { $('#msg').innerHTML = '<div class="msg ng"><b>まだ直す所があります' + (task.test ? '(判定 ' + tries + '回目)' : '') + '</b><ul>' + out.map(o => '<li>' + o + '</li>').join('') + '</ul></div>'; }
       else {
-        solved = true; st.df[task.id] = 1; touchDay(); save(); const nx = DRAFT[idx + 1];
-        $('#msg').innerHTML = '<div class="msg"><b class="mk">正しく引けました</b><p>' + task.ok + '</p></div>' +
+        const stars = tries === 1 ? 3 : (tries <= 3 ? 2 : 1); solved = true; st.df[task.id] = task.test ? Math.max(st.df[task.id] || 0, stars) : 1; touchDay(); save(); const nx = group[idx + 1];
+        $('#msg').innerHTML = '<div class="msg"><b class="mk">' + (task.test ? '合格 ' + starStr(stars) + '(判定 ' + tries + '回目)' : '正しく引けました') + '</b><p>' + task.ok + '</p></div>' +
           '<button class="btn pri" id="nxt" style="margin-top:10px">' + (nx ? '次の課題「' + nx.t + '」へ' : '「引く」の一覧に戻る') + '</button>';
         $('#nxt').addEventListener('click', () => { if (nx) location.replace('#board/' + nx.id); else back(); });
         $('#chk').style.display = 'none';
@@ -397,7 +419,72 @@
   const starStr = n => '★★★'.slice(0, n) + '☆☆☆'.slice(0, 3 - n);
   function vKenzu() {
     const items = KENZU.map((k, i) => '<button class="item" data-go="kz/' + k.id + '"><span class="no">' + (i + 1) + '</span><span class="body"><b>' + k.t + '</b><span>' + k.lead + '</span></span><span class="state stars">' + (st.kz[k.id] != null ? starStr(st.kz[k.id]) : '') + '</span></button>').join('');
-    render('<div class="pagehead"><div><h1>検図</h1><p class="sub">図面の誤りを赤ペンで指摘します。おかしいと思う所をタップ。正しい所を指摘すると減点です。</p></div></div><div class="list">' + items + '</div>', 'kenzu');
+    const cmp = MODELS.map(m => '<button class="item" data-go="cmp/' + m.id + '"><span class="body"><b>' + m.name + '</b><span>設計図と施工図を見比べ、食い違いを指摘</span></span><span class="state stars">' + (st.cmp[m.id] != null ? starStr(st.cmp[m.id]) : '') + '</span></button>').join('');
+    render('<div class="pagehead"><div><h1>検図</h1><p class="sub">図面の誤りを見抜く。指示の良し悪しを見分ける。</p></div></div>' +
+      '<h2 style="margin-top:12px">赤ペン検図</h2><p class="sub">おかしいと思う所をタップ。正しい所を指摘すると減点。</p><div class="list" style="margin-top:8px">' + items + '</div>' +
+      '<h2 style="margin-top:18px">照合チェック</h2><p class="sub">設計図(正)と施工図を照らし合わせる。開くたびに、誤りの場所が変わります。</p><div class="list" style="margin-top:8px">' + cmp + '</div>' +
+      '<h2 style="margin-top:18px">修正指示</h2><div class="stack" style="margin-top:8px">' +
+      '<button class="btn" id="sjFind">指示ミスを見抜く<small>10問。あいまいな指示の、どこが問題か</small></button>' +
+      '<button class="btn" id="sjGive">よい修正指示を選ぶ<small>8問。伝わる赤入れ・伝わらない赤入れ</small></button></div>', 'kenzu');
+    $('#sjGive').addEventListener('click', () => startQuiz({ title: 'よい修正指示を選ぶ', qs: shuffle(SHIJI_GIVE).slice(0, 8).map(r => ({ type: 'mc', q: r[0], opts: r.slice(1, 5), exp: r[5] })) }));
+    $('#sjFind').addEventListener('click', () => startQuiz({ title: '指示ミスを見抜く', qs: shuffle(SHIJI_FIND).slice(0, 10).map(r => ({ type: 'mc', q: 'この指示の、いちばんの問題は?', fig: '<div class="memo">' + esc(r[0]) + '</div>', opts: r.slice(1, 5), exp: r[5] })) }));
+  }
+  function vCmp(id) {
+    const m = MODELS.find(x => x.id === id); if (!m) return vKenzu();
+    const g = Dwg.compare(m), keys = Object.keys(g.errs), limit = keys.length + 2, hit = [], vb = g.work.match(/viewBox="0 0 (\d+) (\d+)"/).slice(1).map(Number); let fin = false;
+    const ring = (it, cls, dash) => '<circle cx="' + it.x.toFixed(1) + '" cy="' + it.y.toFixed(1) + '" r="' + it.r + '" class="' + cls + '" style="stroke-width:2.2' + (dash ? ';stroke-dasharray:5 4' : '') + '"/>';
+    function paint() {
+      const found = hit.filter(it => g.errs[it.k]).length, miss = hit.length - found; let o = '';
+      hit.forEach(it => { o += ring(it, g.errs[it.k] ? 'r' : 'bl'); });
+      if (fin) g.items.forEach(it => { if (g.errs[it.k] && hit.indexOf(it) < 0) o += ring(it, 'r', 1); });
+      $('#kzs').innerHTML = g.work.replace('</svg>', o + '</svg>');
+      $('#stat').innerHTML = fin ? '' : '見つけた食い違い <b class="num">' + found + ' / ' + keys.length + '</b>　指摘はあと <b class="num">' + (limit - hit.length) + '</b> 回';
+      let li = hit.map(it => '<li class="' + (g.errs[it.k] ? 'err' : 'ok') + '"><b>' + (g.errs[it.k] ? '指摘どおり：' : '設計図どおり：') + it.t + '</b>' + (g.errs[it.k] ? '<br>' + g.errs[it.k] : '') + '</li>').join('');
+      if (fin) {
+        g.items.forEach(it => { if (g.errs[it.k] && hit.indexOf(it) < 0) li += '<li class="err"><b>見落とし：' + it.t + '</b><br>' + g.errs[it.k] + '</li>'; });
+        const stars = found === keys.length ? (miss === 0 ? 3 : 2) : (found >= Math.ceil(keys.length * 0.5) ? 1 : 0);
+        if (st.cmp[id] == null || stars > st.cmp[id]) st.cmp[id] = stars; touchDay(); save();
+        $('#res').innerHTML = '<section class="sheet"><h2>照合結果 <span class="stars">' + starStr(stars) + '</span></h2><p>食い違い ' + keys.length + 'か所のうち <b>' + found + 'か所</b>を指摘' + (miss ? '。設計図どおりの所への指摘が ' + miss + '回' : '') + '。</p></section>' +
+          '<div class="stack" style="margin-top:10px"><button class="btn pri" id="kr">別の誤りで、もう一度</button></div>';
+        $('#kr').addEventListener('click', () => vCmp(id)); $('#end').style.display = 'none';
+      }
+      $('#finds').innerHTML = li;
+    }
+    render(head('照合：' + m.name, '上が設計図(正)。下の施工図で、設計図と違う所をタップ') +
+      '<h3 style="margin-top:10px">設計図(正)</h3><div class="kz" style="margin-top:4px">' + g.design + '</div>' +
+      '<h3 style="margin-top:14px">施工図(チェックする図)</h3><p id="stat" class="sub"></p><div class="kz" id="kzs" style="margin-top:4px"></div><div id="res"></div><ul class="finds" id="finds"></ul>' +
+      '<button class="btn" id="end" style="margin-top:12px;text-align:center">照合を終えて答え合わせ</button>', 'kenzu', true);
+    paint();
+    $('#kzs').addEventListener('click', function (ev) {
+      if (fin) return;
+      const r = $('svg', this).getBoundingClientRect(), x = (ev.clientX - r.left) * vb[0] / r.width, y = (ev.clientY - r.top) * vb[1] / r.height; let best = null, bd = 1e9;
+      g.items.forEach(function (it) { const d = Math.hypot(x - it.x, y - it.y); if (d <= it.r + 3 && d < bd) { bd = d; best = it; } });
+      if (!best) { toast('符号・寸法・梁の位置をタップしてください'); return; }
+      if (hit.indexOf(best) >= 0) { toast('すでに指摘済みです'); return; }
+      hit.push(best); if (hit.filter(it => g.errs[it.k]).length === keys.length || hit.length >= limit) fin = true;
+      paint(); (fin ? $('#res') : $('#finds')).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+    $('#end').addEventListener('click', () => { fin = true; paint(); $('#res').scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+  }
+  /* ---------- 読む ---------- */
+  function vRead() {
+    const sets = MODELS.map(m => '<button class="item" data-go="rd/' + m.id + '"><span class="body"><b>' + m.name + '</b><span>' + Dwg.sheets(m).map(s => s[0]).join('・') + '</span></span></button>').join('');
+    render('<div class="pagehead"><div><h1>読む</h1><p class="sub">本格的な図面を行き来して読み解く。図面から立体を思い描く。</p></div></div>' +
+      '<h2 style="margin-top:12px">図面セットを読む</h2><p class="sub">伏図で符号を読み、リストで断面を引き、軸組図で高さを確かめる。問題は毎回変わります。</p><div class="list" style="margin-top:8px">' + sets + '</div>' +
+      '<h2 style="margin-top:18px">図面から形を当てる</h2><div class="stack" style="margin-top:8px">' +
+      '<button class="btn" data-so="three">三面図から立体を当てる<small>平面図・正面図・側面図 → 立体</small></button>' +
+      '<button class="btn" data-so="view">立体から図を当てる<small>立体 → 平面図・正面図・側面図</small></button>' +
+      '<button class="btn" data-so="section">断面を当てる<small>切断線で切ると、どんな断面図になるか</small></button>' +
+      '<button class="btn" data-so="roof">屋根を当てる<small>屋根伏図 ⇔ 建物の形</small></button>' +
+      '<button class="btn pri" data-so="mix">ミックス10問</button></div>', 'read');
+    const tt = { three: '三面図から立体', view: '立体から図', section: '断面を当てる', roof: '屋根を当てる', mix: '形を当てる' };
+    $$('[data-so]', view).forEach(b => b.addEventListener('click', () => startQuiz({ title: tt[b.dataset.so], qs: Solid[b.dataset.so](b.dataset.so === 'mix' ? 10 : 8) })));
+  }
+  function vSet(id) {
+    const m = MODELS.find(x => x.id === id); if (!m) return vRead();
+    render(head(m.name, '図面セット。タブで図面を切り替え、「拡大」で細部を見る') + '<section class="sheet flat" style="margin-top:8px"><p>' + m.note + '</p></section>' + Dwg.viewer(m, 0) +
+      '<div class="stack" style="margin-top:14px"><button class="btn pri" id="rq">読解ドリル(10問)<small>伏図・軸組図・リストを行き来して答える</small></button><button class="btn" data-go="cmp/' + m.id + '">この建物で照合チェック</button></div>', 'read');
+    $('#rq').addEventListener('click', () => startQuiz({ title: '読解：' + m.name, qs: Dwg.readQs(m, 10) }));
   }
   function vKz(id) {
     const k = KENZU.find(x => x.id === id); if (!k) return vKenzu();
@@ -434,7 +521,7 @@
       }
       $('#finds').innerHTML = li;
     }
-    render(head('検図 ' + (idx + 1) + '：' + k.t, k.lead) +
+    render(head('検図 ' + (idx + 1) + '：' + k.t, k.lead) + (k.inst ? '<section class="sheet flat" style="margin-top:8px"><h3>修正指示 △1</h3><ol class="inst">' + k.inst.map(t => '<li>' + t + '</li>').join('') + '</ol></section>' : '') +
       '<p id="stat" style="margin-top:8px"></p><div class="kz" id="kzs"></div><div id="res"></div><ul class="finds" id="finds"></ul>' +
       '<button class="btn" id="end" style="margin-top:12px;text-align:center">検図を終えて答え合わせ</button>', 'kenzu', true);
     paint();
@@ -516,6 +603,11 @@
   /* ---------- 起動 ---------- */
   load(); build();
   $$('#nav button').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
+  view.addEventListener('click', function (e) {
+    const b = e.target.closest ? e.target.closest('[data-sh],[data-zoom]') : null; if (!b) return; const box = b.closest('.sheets');
+    if (b.hasAttribute('data-zoom')) { box.classList.toggle('zoom'); b.setAttribute('aria-pressed', box.classList.contains('zoom')); return; }
+    $$('[data-sh]', box).forEach(x => x.setAttribute('aria-pressed', x === b)); $$('.sh', box).forEach((x, i) => { x.hidden = i !== +b.dataset.sh; });
+  });
   window.addEventListener('hashchange', route);
   route();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () { /* オフライン保存なしでも動く */ });

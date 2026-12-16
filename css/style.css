@@ -240,3 +240,17 @@ details.sheet>.in{padding:0 14px 14px}
   background:var(--ink);color:#fff;padding:9px 16px;font-weight:700;font-size:.88rem;max-width:88vw;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
 body.focus #toast{bottom:24px}
+
+/* 図面セット・修正指示・6タブ */
+#nav button{font-size:.66rem;max-width:96px}
+.pens{grid-template-columns:repeat(6,1fr)}.pen{font-size:.6rem;padding:6px 1px 4px}
+.sheets{margin-top:10px}.sheets .chips{padding:0 0 6px}
+.shv{border:2px solid var(--ink);background:#FBFCFC}
+.shv svg{display:block;width:100%;height:auto}
+.fig .sheets{margin:0}.fig .shv svg{max-height:none}
+.sheets.zoom .shv{overflow:auto;-webkit-overflow-scrolling:touch;max-height:70vh}
+.sheets.zoom .sh svg{width:230%;max-width:none}
+.sh table.t{margin:0;font-size:.74rem}.sh table.t th,.sh table.t td{padding:4px 5px;border-color:var(--line)}
+.memo{border:1.5px solid var(--red);color:var(--red);font-weight:700;padding:12px 14px;background:#fff;font-size:1.02rem;line-height:1.7}
+ol.inst{padding-left:1.4em;font-size:.93rem;margin-top:4px}
+.opts.pic .opt{padding:6px}
