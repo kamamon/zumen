@@ -254,3 +254,5 @@ body.focus #toast{bottom:24px}
 .memo{border:1.5px solid var(--red);color:var(--red);font-weight:700;padding:12px 14px;background:#fff;font-size:1.02rem;line-height:1.7}
 ol.inst{padding-left:1.4em;font-size:.93rem;margin-top:4px}
 .opts.pic .opt{padding:6px}
+
+.fig.pair>div{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center}.fig.pair svg{max-height:190px}

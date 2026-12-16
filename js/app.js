@@ -109,8 +109,10 @@
     html = html.replace(/(?:\{\{sym:[\w-]+\}\}\s*)+/g, function (run) {
       return '<div class="symgrid">' + run.match(/[\w-]+(?=\}\})/g).map(function (id) { const s = SYMBY[id]; return '<figure>' + svgOf(s.v, s.vb) + '<figcaption>' + esc(s.n) + '</figcaption></figure>'; }).join('') + '</div>';
     });
-    return html.replace(/\{\{(fig|sym|ln):([\w-]+)\}\}/g, function (m, k, id) {
+    return html.replace(/\{\{(fig|sym|ln|solid|roof):([\w-]+)\}\}/g, function (m, k, id) {
       if (k === 'ln') return lnSvg(id);
+      if (k === 'solid') { const s = SOLIDS[+id]; return '<figure class="fig pair"><div>' + Solid.iso(s) + Solid.threeSvg(s) + '</div><figcaption>立体(左)と、その三面図(右)</figcaption></figure>'; }
+      if (k === 'roof') { const r = Solid.roofs[+id]; return '<figure class="fig pair"><div>' + Solid.roofIso(r) + Solid.roofPlan(r) + '</div><figcaption>' + esc(r.n) + '(左)と、その屋根伏図(右)</figcaption></figure>'; }
       if (k === 'fig') return '<figure class="fig">' + FIG[id][1] + '<figcaption>' + FIG[id][0] + '</figcaption></figure>';
       const s = SYMBY[id]; return '<figure class="fig">' + svgOf(s.v, s.vb) + '<figcaption>' + esc(s.n) + '</figcaption></figure>';
     });
