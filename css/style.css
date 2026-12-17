@@ -256,3 +256,31 @@ ol.inst{padding-left:1.4em;font-size:.93rem;margin-top:4px}
 .opts.pic .opt{padding:6px}
 
 .fig.pair>div{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center}.fig.pair svg{max-height:190px}
+
+/* 仕事(案件) */
+.gauge{height:8px;border:1px solid var(--ink);background:#fff;margin:3px 0 2px}.gauge i{display:block;height:100%;background:var(--blue)}
+.kv{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--ink);background:var(--sheet);margin-top:12px}
+.kv>div{padding:8px 10px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);min-width:0}
+.kv>div:nth-child(2n){border-right:0}.kv>div:nth-last-child(-n+2){border-bottom:0}
+.kv small{display:block;color:var(--sub);font-size:.7rem;font-weight:700;line-height:1.4}.kv b{font-weight:900;font-size:1.1rem}
+ol.flow{list-style:none;padding:0;margin-top:12px;border:2px solid var(--ink);background:var(--sheet)}
+ol.flow li{padding:10px 12px;border-bottom:1px solid var(--line);color:var(--sub)}
+ol.flow li:last-child{border-bottom:0}
+ol.flow li.done,ol.flow li.cur{color:var(--ink)}
+ol.flow li.cur{background:linear-gradient(90deg,var(--marker) 0,var(--marker) 6px,transparent 6px)}
+ol.flow b{display:block;font-weight:900;line-height:1.5}ol.flow span{display:block;font-size:.8rem;color:var(--sub);line-height:1.5}
+ol.flow li.done b::after{content:"済";margin-left:8px;color:var(--red);font-size:.72rem;border:1.5px solid var(--red);border-radius:50%;padding:1px 4px}
+#docbtn{display:none;position:fixed;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:40;width:66px;height:66px;border-radius:50%;border:2px solid var(--ink);background:var(--marker);font-weight:900;font-size:.72rem;line-height:1.3;box-shadow:2px 2px 0 var(--ink)}
+body.injob #docbtn{display:block}
+body.injob #view{padding-bottom:104px}
+#docpane{position:fixed;top:0;right:0;bottom:0;left:0;z-index:60;background:var(--paper);overflow:auto;-webkit-overflow-scrolling:touch;padding:0 14px calc(28px + env(safe-area-inset-bottom))}
+#docpane[hidden]{display:none}
+.dochd{position:sticky;top:0;background:var(--paper);display:flex;gap:8px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 0 8px;border-bottom:2px solid var(--ink);z-index:1}
+.dochd .chips{flex:1;padding:0}
+#docbody{max-width:640px;margin:0 auto}
+.dochead{font-weight:900;font-size:1.05rem;margin-top:14px;line-height:1.5}.dochead small{font-weight:500;color:var(--sub);font-size:.8rem}
+table.doc{background:var(--sheet)}table.doc td.no{white-space:nowrap;font-weight:700;color:var(--sub);width:1%}table.doc td.k{font-weight:700;white-space:nowrap}table.doc th.sec{text-align:left}
+.con{background:var(--sheet);border:1px solid var(--ink);padding:4px 14px 14px;margin-top:10px}
+.con h4{margin-top:12px;font-size:.92rem;font-weight:900}.con p{font-size:.9rem;margin-top:2px;line-height:1.7}
+.kz.zoom{overflow:auto;-webkit-overflow-scrolling:touch;max-height:74vh}.kz.zoom svg{width:200%;max-width:none}
+table.ledger td.n{text-align:right;white-space:nowrap}table.ledger tr.sum td{font-weight:900;border-top:2px solid var(--ink)}

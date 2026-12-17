@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>図面道場</title>
-<meta name="description" content="JISと建築図面のきまりを、読む・引く・検図する・現場で引ける、まで鍛える学習ゲーム">
+<meta name="description" content="機械・据付設計の担当として、仕様書と契約書どおりに製図し、レビューし、後輩の図面をチェックして、部の利益を出す図面のゲーム">
 <meta name="theme-color" content="#1D4F91">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -17,13 +17,15 @@
 <body>
 <main id="view" tabindex="-1"></main>
 <nav id="nav" aria-label="メニュー">
-  <button data-go="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M6 9v11h12V9M10 20v-6h4v6"/></svg><span>ホーム</span></button>
+  <button data-go="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M6 9v11h12V9M10 20v-6h4v6"/></svg><span>仕事</span></button>
   <button data-go="learn"><svg viewBox="0 0 24 24"><path d="M4 5h7a2 2 0 012 2v13a2 2 0 00-2-2H4zM20 5h-7a2 2 0 00-2 2v13a2 2 0 012-2h7z"/></svg><span>学ぶ</span></button>
   <button data-go="read"><svg viewBox="0 0 24 24"><path d="M3 6l9-3 9 3v12l-9 3-9-3zM12 3v18M3 12l9 3 9-3"/></svg><span>読む</span></button>
   <button data-go="draft"><svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4M4 20h16"/></svg><span>引く</span></button>
   <button data-go="kenzu"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M7.5 10.5l2 2 4-4"/></svg><span>検図</span></button>
   <button data-go="ref"><svg viewBox="0 0 24 24"><path d="M6 3h11a1 1 0 011 1v17H7a2 2 0 01-2-2V4a1 1 0 011-1zM9 8h6M9 12h6M5 19a2 2 0 012-2h11"/></svg><span>辞典</span></button>
 </nav>
+<button id="docbtn" type="button" aria-label="仕様書と契約書を開く">仕様書<br>契約書</button>
+<div id="docpane" hidden><div class="dochd"><div class="chips" id="doctabs"></div><button class="chip" id="docx" type="button">閉じる</button></div><div id="docbody"></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript><p style="padding:24px">このゲームはJavaScriptを使います。ブラウザの設定で有効にしてください。</p></noscript>
 <script src="js/figures.js"></script>
@@ -36,7 +38,9 @@
 <script src="js/drawings.js"></script>
 <script src="js/sheets2.js"></script>
 <script src="js/data-shiji.js"></script>
+<script src="js/job.js"></script>
 <script src="js/course-ar.js"></script>
+<script src="js/course-bz.js"></script>
 <script src="js/course-ex.js"></script>
 <script src="js/course-ka.js"></script>
 <script src="js/course-lw.js"></script>

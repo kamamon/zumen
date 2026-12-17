@@ -14,6 +14,7 @@
     try { st = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { st = {}; }
     st.q = st.q || {}; st.ch = st.ch || {}; st.rd = st.rd || {}; st.kz = st.kz || {}; st.df = st.df || {};
     st.days = st.days || []; st.rank = st.rank || 0; st.cx = st.cx || {}; st.cmp = st.cmp || {}; st.rs = st.rs || {};
+    st.job = st.job || {}; st.job.best = st.job.best || {}; if (st.job.trust == null) st.job.trust = 50;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* 保存できない環境でも遊べる */ } }
   const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -119,7 +120,8 @@
   }
   function route() {
     const p = (location.hash || '#home').slice(1).split('/');
-    const R = { course: vCourse, read: vRead, rd: vSet, cmp: vCmp, home: vHome, learn: vLearn, ch: vChapter, lesson: vLesson, q: vQuiz, exam: vExam, draft: vDraft, board: vBoard, kenzu: vKenzu, kz: vKz, ref: vRef };
+    document.body.classList.toggle('injob', p[0] === 'jb'); closeDocs();
+    const R = { jobs: vJobs, jb: vJob, course: vCourse, read: vRead, rd: vSet, cmp: vCmp, home: vHome, learn: vLearn, ch: vChapter, lesson: vLesson, q: vQuiz, exam: vExam, draft: vDraft, board: vBoard, kenzu: vKenzu, kz: vKz, ref: vRef };
     (R[p[0]] || vHome)(p[1], p[2]);
   }
 
@@ -135,27 +137,173 @@
     let ordered = []; COURSES.forEach(co => { ordered = ordered.concat(chOf(co.id)); });
     const nextCh = ordered.find(c => !(st.ch[c.id] && st.ch[c.id].cleared)), clN = CHAPTERS.filter(c => st.ch[c.id] && st.ch[c.id].cleared).length;
     const stamps = COURSES.filter(c => chOf(c.id).length).map(c => '<span class="stamp' + (st.cx[c.id] ? ' on' : '') + '" title="' + c.t + '">' + c.t[0] + '</span>').join('');
-    const steps = ['①基準線', '②壁', '③開口部', '④寸法', '⑤文字・図名'].map((s, i) => '<span style="animation-delay:' + (0.2 + i * 0.7) + 's">' + s + '</span>').join('');
+    const steps = ['①通り芯', '②中心線', '③基礎・機器', '④寸法', '⑤文字・図名'].map((s, i) => '<span style="animation-delay:' + (0.2 + i * 0.7) + 's">' + s + '</span>').join('');
+    const total = jobTotal(), nJob = Job.defs.filter(j => jobBest(j.id).s >= 1).length, ni = Job.defs.findIndex((j, n) => jobOpen(n) && !(jobBest(j.id).s >= 1)), nj = Job.defs[ni < 0 ? Job.defs.length - 1 : ni];
     let nextBtn;
-    if (nextCh) { const co = COURSES.find(c => c.id === nextCh.course); nextBtn = '<button class="btn pri" data-go="ch/' + nextCh.id + '">' + co.t + '「' + nextCh.title + '」を学ぶ<small>講義を読んで、確認テストで承認印をもらう</small></button>'; }
-    else nextBtn = '<button class="btn pri" data-go="read">図面を読んで腕を保つ<small>全章の承認印がそろいました</small></button>';
+    if (nextCh) { const co = COURSES.find(c => c.id === nextCh.course); nextBtn = '<button class="btn" data-go="ch/' + nextCh.id + '">' + co.t + '「' + nextCh.title + '」を学ぶ<small>講義を読んで、確認テストで承認印をもらう</small></button>'; }
+    else nextBtn = '<button class="btn" data-go="read">図面を読んで腕を保つ<small>全章の承認印がそろいました</small></button>';
     render(
       '<div class="drawing"><div class="frame"><i class="cm t"></i><i class="cm b"></i><i class="cm l"></i><i class="cm r"></i>' +
-      '<div class="hero"><h1>図面道場</h1><p class="sub">どんな現場の図面も、読める・引ける・見抜ける、まで。</p>' + HERO + '<div class="steps">' + steps + '</div></div>' +
-      '<div class="titleblock"><div class="k">工事名称</div><div class="v wide">図面マスター修行</div>' +
-      '<div class="k">現在の級</div><div class="v">' + rankName() + '</div><div class="k">習得</div><div class="v num end">' + ok + ' / ' + tot + '問</div>' +
-      '<div class="k">章の印</div><div class="v num">' + clN + ' / ' + CHAPTERS.length + '</div><div class="k">連続</div><div class="v num end">' + streak() + '日</div>' +
-      '<div class="k last">修了印</div><div class="v wide last"><div class="stamps">' + stamps + '</div></div></div></div></div>' +
-      '<div class="stack" style="margin-top:14px">' + nextBtn +
+      '<div class="hero"><h1>図面道場</h1><p class="sub">機械・据付設計の担当として、仕様書どおりに描き、見抜き、部の利益を出す。</p>' + Job.hero + '<div class="steps">' + steps + '</div></div>' +
+      '<div class="titleblock"><div class="k">所属</div><div class="v wide">設計部 機械・据付設計課</div>' +
+      '<div class="k">職位</div><div class="v">' + jobTitle() + '</div><div class="k">顧客の信頼</div><div class="v num end">' + st.job.trust + '</div>' +
+      '<div class="k">部の利益</div><div class="v num">' + man(total) + '</div><div class="k">案件</div><div class="v num end">' + nJob + ' / ' + Job.defs.length + '</div>' +
+      '<div class="k">今期の目標</div><div class="v wide"><div class="gauge"><i style="width:' + Math.max(0, Math.min(100, total / Job.goal * 100)) + '%"></i></div><span class="num">' + man(total) + ' / ' + man(Job.goal) + '</span></div>' +
+      '<div class="k last">研修の印</div><div class="v wide last"><div class="stamps">' + stamps + '</div></div></div></div></div>' +
+      '<div class="stack" style="margin-top:14px"><button class="btn pri" data-go="jb/' + nj.id + '">' + (ni < 0 ? '案件をもう一度受ける' : '次の案件を受ける') + '<small>' + nj.t + '(客先：' + nj.c + ')</small></button>' +
+      '<button class="btn" data-go="jobs">案件の一覧<small>受けた案件の利益と評価</small></button></div>' +
+      '<h2 style="margin-top:20px">研修</h2><p class="sub">仕事で使う知識と腕を、ここで鍛える。習得 ' + ok + ' / ' + tot + '問、章の印 ' + clN + ' / ' + CHAPTERS.length + '、' + rankName() + '、連続 ' + streak() + '日</p>' +
+      '<div class="stack" style="margin-top:8px">' + nextBtn +
       '<button class="btn" id="weakBtn"' + (wk ? '' : ' disabled') + '>間違えた問題を復習する<small>' + (wk ? '残り ' + wk + '問' : '今はありません') + '</small></button>' +
       '<div class="row"><button class="btn" data-go="read">本格図面を読む</button><button class="btn" id="hSolid">形を当てる</button></div>' +
       '<div class="row"><button class="btn" data-go="draft">製図板・製図テスト</button><button class="btn" data-go="kenzu">検図・修正指示</button></div>' +
       '<button class="btn" data-go="exam">昇級試験<small>' + (st.rank < RANKS.length ? '次は ' + RANKS[st.rank].n + '(' + RANKS[st.rank].t + ')' : '1級合格済み。コース修了で段位が上がります') + '</small></button>' +
-      '<button class="btn ghost" data-go="ref">現場ポケット辞典<small>記号・略語・早見表・計算。電波がなくても開けます</small></button></div>', 'home');
+      '<button class="btn ghost" data-go="ref">ポケット辞典<small>記号・略語・早見表・計算。電波がなくても開けます</small></button></div>', 'home');
     if (heroShown) $$('.hero .st, .steps span', view).forEach(e => { e.style.animation = 'none'; e.style.opacity = 1; });
     heroShown = true;
     if (wk) $('#weakBtn').addEventListener('click', () => startQuiz({ title: '間違えた問題の復習', qs: shuffle(ALL.filter(q => weak(q.id))).slice(0, 10) }));
     $('#hSolid').addEventListener('click', () => startQuiz({ title: '形を当てる', qs: Solid.mix(8) }));
+  }
+
+  /* ---------- 仕事(案件) ---------- */
+  let run = null;
+  const man = v => (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, '') + '万円';
+  const hrs = v => (Math.round(v * 10) / 10) + 'h';
+  const jobBest = id => st.job.best[id] || {};
+  const jobTotal = () => Math.round(Job.defs.reduce((a, j) => a + (jobBest(j.id).p || 0), 0) * 10) / 10;
+  const jobOpen = i => i === 0 || jobBest(Job.defs[i - 1].id).s >= 1;
+  function jobTitle() { const t = jobTotal(); let r = Job.titles[0][1]; Job.titles.forEach(x => { if (t >= x[0]) r = x[1]; }); return r; }
+  function setDocs() {
+    const d = Job.docs(run);
+    $('#doctabs').innerHTML = d.map((a, i) => '<button class="chip" data-d="' + i + '" aria-pressed="' + (i === 0) + '">' + a[0] + '</button>').join('');
+    $('#docbody').innerHTML = d.map((a, i) => '<div data-d="' + i + '"' + (i ? ' hidden' : '') + '>' + a[1] + '</div>').join('');
+  }
+  function openDocs() { if (!run) return; $('#docpane').hidden = false; $('#docpane').scrollTop = 0; }
+  function closeDocs() { const p = $('#docpane'); if (p) p.hidden = true; }
+  function vJobs() {
+    if (run && run.done) run = null;
+    const rows = Job.defs.map(function (j, i) {
+      const b = jobBest(j.id), open = jobOpen(i);
+      return '<button class="item"' + (open ? ' data-go="jb/' + j.id + '"' : ' disabled style="opacity:.5"') + '><span class="no">' + (i + 1) + '</span><span class="body"><b>' + j.t + '</b><span>' +
+        (open ? '客先 ' + j.c + '　契約 ' + Job.feeOf(j) + '万円　計画利益 ' + man(Job.planP(j)) : '前の案件で利益を出すと、受けられます') + '</span></span><span class="state" style="text-align:right">' +
+        (b.s != null ? '<span class="stars">' + starStr(b.s) + '</span><br><span class="tag' + (b.p > 0 ? '' : ' red') + '">' + man(b.p) + '</span>' : (open ? '<span class="tag">未着手</span>' : '')) + '</span></button>';
+    }).join('');
+    render('<div class="pagehead"><div><h1>案件の一覧</h1><p class="sub">部の利益 ' + man(jobTotal()) + '(今期の目標 ' + man(Job.goal) + ')　職位：' + jobTitle() + '　顧客の信頼 ' + st.job.trust + '</p></div></div>' +
+      '<section class="sheet flat"><p>案件ごとに、仕様書と契約書が渡されます。<b>使った工数(h)×0.8万円が原価</b>。読み違い、描き直し、見落としは「手戻り」として工数に乗り、利益を削ります。同じ案件を受け直すと、仕様も誤りも変わります。記録は、利益のいちばん良かった回が残ります。</p></section>' +
+      '<div class="list">' + rows + '</div>', 'home');
+  }
+  function vJob(id) {
+    const n = Job.defs.findIndex(j => j.id === id), def = Job.defs[n]; if (!def || !jobOpen(n)) return vJobs();
+    if (!run || run.id !== id) { run = Job.start(def, st.job.trust); run.spent = 0; setDocs(); }
+    if (run.done) return jobLedger();
+    const used = run.spent + run.extra + run.addH, room = run.limit + run.slack - used, last = run.i >= def.steps.length;
+    const flow = def.steps.map(function (k, m) {
+      const lg = run.log.filter(l => l.s === k).map(l => l.t + (l.h ? '(' + (l.h > 0 ? '+' : '') + hrs(l.h) + ')' : '')).join('、');
+      return '<li class="' + (m < run.i ? 'done' : m === run.i ? 'cur' : '') + '"><b>' + (m + 1) + '. ' + Job.STEP[k] + '</b><span>標準 ' + hrs(Job.BASE[k] * def.size) + (m < run.i ? '　' + (lg || '手戻りなし') : '') + '</span></li>';
+    }).join('') + '<li class="' + (last ? 'cur' : '') + '"><b>' + (def.steps.length + 1) + '. 検収・精算</b><span>売上と原価を締めて、利益を出す</span></li>';
+    render(head(def.t, '客先：' + run.con.c + '　件名：' + run.con.w) +
+      '<section class="sheet flat" style="margin-top:8px"><p>' + def.lead + (run.k > 1 ? ' <b>顧客の信頼が高いので、契約金額が5%上がっています。</b>' : run.k < 1 ? ' <b>顧客の信頼が低いので、契約金額を5%値引きされています。</b>' : '') + '</p></section>' +
+      '<div class="kv"><div><small>契約金額</small><b class="num">' + man(run.con.fee + run.con.fee * run.add) + '</b></div><div><small>計画の工数(原価 0.8万円/h)</small><b class="num">' + hrs(run.plan) + '</b></div>' +
+      '<div><small>使った工数</small><b class="num">' + hrs(used) + '</b></div><div><small>納期までの余裕</small><b class="num"' + (room < 0 ? ' style="color:var(--red)"' : '') + '>' + (room < 0 ? '遅れ ' + hrs(-room) : hrs(room)) + '</b></div></div>' +
+      '<ol class="flow">' + flow + '</ol>' +
+      '<div class="stack" style="margin-top:14px"><button class="btn pri" id="jgo">' + (last ? '検収・精算へ' : (run.i + 1) + '. ' + Job.STEP[def.steps[run.i]]) + '</button>' +
+      '<button class="btn ghost" id="jdoc" style="text-align:center">仕様書・契約書を開く</button></div>', 'home', true);
+    $('#jgo').addEventListener('click', jobDo); $('#jdoc').addEventListener('click', openDocs);
+  }
+  function jobDo() {
+    const def = run.def, k = def.steps[run.i], sz = def.size;
+    if (!k) return jobClose();
+    const add = function (h, t) { if (h) run.extra += h; run.log.push({ s: k, h: h, t: t }); };
+    const fin = function () { run.spent += Job.BASE[k] * sz; run.i++; touchDay(); save(); vJob(run.id); };
+    if (k === 'read') {
+      pending = { title: '仕様書と契約書を読む。右下のボタンで、いつでも見られます', qs: Job.readQs(run.sp, run.con, def.nq), onEnd: function (ok, n) { if (n - ok) add((n - ok) * sz, '読み違い ' + (n - ok) + '件'); fin(); } }; vQuiz();
+    } else if (k === 'draft') {
+      vBoard(Object.assign(Job.board(run.sp), { onDone: function (tries, hints) { if (tries > 1) add((tries - 1) * sz, '描き直し ' + (tries - 1) + '回'); if (hints) add(2 * sz, '先輩に手本を見せてもらった'); fin(); } }));
+    } else if (k === 'client') {
+      pending = { title: '客先に対応する。契約書に照らして決める', qs: Job.clientQs(run.sp, run.con, def.nc), onEnd: function (ok, n, wrongs, qs) {
+        qs.forEach(function (q) {
+          const bad = wrongs.some(w => w.ref === q), r = bad ? q.ev.loss : q.ev.gain;
+          if (r.trust) run.trust += r.trust;
+          if (r.slack) run.slack += r.slack * sz;
+          if (bad) add((r.h || 0) * sz, r.t || '客先への対応を誤った');
+          else { if (r.fee) run.add += r.fee; if (r.h) run.addH += r.h * sz; if (r.t) run.log.push({ s: k, h: 0, t: r.t + (r.fee ? '(売上 +' + man(run.con.fee * r.fee) + ')' : '') }); }
+        });
+        fin();
+      } }; vQuiz();
+    } else jobReview(k, add, fin);
+  }
+  /* 図面のレビュー。誤りの数は分からない。指摘を終えるまで、当たり外れも分からない */
+  function jobReview(kind, add, fin) {
+    const jr = kind === 'junior', rv = jr ? run.jr : run.rv, def = run.def, sz = def.size, keys = Object.keys(rv.errs), marks = []; let done = false;
+    const shape = (it, cls, dash) => (it.w ? '<rect x="' + (it.x - it.w / 2) + '" y="' + (it.y - it.h / 2) + '" width="' + it.w + '" height="' + it.h + '" rx="4"' : '<circle cx="' + it.x + '" cy="' + it.y + '" r="' + it.r + '"') + ' class="' + cls + '" style="stroke-width:2.2;fill:none' + (dash ? ';stroke-dasharray:5 4' : '') + '"/>';
+    function paint() {
+      let o = ''; marks.forEach(it => { o += shape(it, done && rv.errs[it.k] ? 'r' : 'bl'); });
+      if (done) rv.items.forEach(it => { if (rv.errs[it.k] && marks.indexOf(it) < 0) o += shape(it, 'r', 1); });
+      $('#kzs').innerHTML = rv.svg.replace('</svg>', o + '</svg>');
+      $('#stat').innerHTML = done ? '' : '指摘 <b class="num">' + marks.length + '</b>件' + (def.showN ? '　(研修：この図面の誤りは ' + keys.length + 'か所)' : '') + '　もう一度タップで取り消し';
+    }
+    render(head(jr ? '後輩の図面をチェックする' : '自分の図面をレビューする', (jr ? '後輩が描いた ' + run.sp2.tag + ' の据付図。「仕様書(後輩の担当)」と照合する。' : run.sp.tag + ' の据付図。仕様書と照合する。') + '違う所をタップ') +
+      '<section class="sheet flat" style="margin-top:8px"><p>寸法・文字・線をタップして指摘します。' + (jr ? '後輩の図面は、<b>製図のきまり</b>(線の種類、線の太さ、寸法の抜け)も見ます。' : '') + '見落としは客先で見つかり、<b>1件につき ' + hrs(3 * sz) + '</b> の手戻り。誤りでない所への指摘は、1件 ' + hrs(0.5 * sz) + '。</p></section>' +
+      '<div class="chips" style="margin-top:8px"><button class="chip" id="zm" aria-pressed="false">拡大</button><button class="chip" id="dc">仕様書を開く</button></div>' +
+      '<p id="stat" class="sub"></p><div class="kz" id="kzs" style="margin-top:4px"></div><div id="res"></div><ul class="finds" id="finds"></ul>' +
+      '<button class="btn pri" id="end" style="margin-top:12px">' + (jr ? '指摘を終えて、後輩に戻す' : '指摘を終えて、提出する') + '</button>', 'home', true);
+    paint();
+    $('#zm').addEventListener('click', function () { const z = $('#kzs').classList.toggle('zoom'); this.setAttribute('aria-pressed', z); });
+    $('#dc').addEventListener('click', openDocs);
+    $('#kzs').addEventListener('click', function (ev) {
+      if (done) return;
+      const r = $('svg', this).getBoundingClientRect(), x = (ev.clientX - r.left) * 400 / r.width, y = (ev.clientY - r.top) * 560 / r.height; let best = null, bd = 1e9;
+      rv.items.forEach(function (it) {
+        const d = it.w ? (Math.abs(x - it.x) <= it.w / 2 + 3 && Math.abs(y - it.y) <= it.h / 2 + 2 ? Math.abs(y - it.y) / it.h : 9) : Math.hypot(x - it.x, y - it.y) / (it.r + 4);
+        if (d <= 1 && d < bd) { bd = d; best = it; }
+      });
+      if (!best) { toast('寸法・文字・線をタップしてください'); return; }
+      const at = marks.indexOf(best); if (at >= 0) marks.splice(at, 1); else marks.push(best);
+      paint();
+    });
+    $('#end').addEventListener('click', function () {
+      done = true; paint();
+      const hit = marks.filter(it => rv.errs[it.k]), fa = marks.length - hit.length, miss = keys.length - hit.length;
+      if (miss) { run.miss += miss; add(miss * 3 * sz, '見落とし ' + miss + '件'); }
+      if (fa) add(fa * 0.5 * sz, '誤りでない所への指摘 ' + fa + '件');
+      if (!miss && !fa) add(0, '誤りをすべて指摘');
+      let li = hit.map(it => '<li class="err"><b>指摘どおり：' + it.t + '</b><br>' + rv.errs[it.k] + '</li>').join('');
+      rv.items.forEach(it => { if (rv.errs[it.k] && marks.indexOf(it) < 0) li += '<li class="err"><b>見落とし：' + it.t + '</b><br>' + rv.errs[it.k] + '</li>'; });
+      marks.forEach(it => { if (!rv.errs[it.k]) li += '<li class="ok"><b>誤りではない：' + it.t + '</b><br>' + (jr ? '仕様書どおり。きまりにも合っている。' : '仕様書どおり。') + '</li>'; });
+      $('#finds').innerHTML = li; this.style.display = 'none';
+      $('#res').innerHTML = '<section class="sheet"><h2>' + (miss ? '見落とし ' + miss + '件' : '誤り ' + keys.length + 'か所をすべて指摘') + '</h2><p>誤り ' + keys.length + 'か所のうち、' + hit.length + 'か所を指摘。' + (fa ? '誤りでない所への指摘が ' + fa + '件。' : '') +
+        (miss ? '見落とした誤りは、' + (jr ? 'そのまま客先へ出て、指摘されました。' : '客先の検査で指摘されました。') + '手戻り ' + hrs(miss * 3 * sz) + '。' : '手戻りはありません。') + '</p></section>' +
+        '<button class="btn pri" id="rnx" style="margin-top:10px">' + (jr ? '後輩に、直し方を伝える' : '次の工程へ') + '</button>';
+      $('#rnx').addEventListener('click', function () {
+        if (!jr) return fin();
+        pending = { title: '後輩に、直し方を伝える', qs: [Job.coachQ(rv)], onEnd: function (ok) { if (!ok) add(1.5 * sz, '指示が伝わらず、直しが二度手間に'); fin(); } }; vQuiz();
+      });
+      $('#res').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+  }
+  function jobClose() {
+    const r = Job.settle(run), b = jobBest(run.id), before = jobTitle();
+    if (b.p == null || r.profit > b.p) st.job.best[run.id] = { p: r.profit, s: r.stars };
+    st.job.trust = Math.max(0, Math.min(100, st.job.trust + r.trust)); st.job.n = (st.job.n || 0) + 1; touchDay(); save();
+    run.done = true; run.res = r; run.up = jobTitle() !== before ? jobTitle() : '';
+    jobLedger();
+  }
+  function jobLedger() {
+    const r = run.res, def = run.def, n = Job.defs.indexOf(def), nx = Job.defs[n + 1], row = (a, b, c, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + a + '</td><td>' + b + '</td><td class="n">' + c + '</td></tr>';
+    const worst = run.log.filter(l => l.h > 0).sort((a, b) => b.h - a.h)[0];
+    const boss = r.stars === 3 ? '計画を上回る利益。手戻りを出さないことが、いちばんの原価低減だ。' : r.stars === 2 ? '利益は出たが、計画には届かなかった。' + (worst ? '「' + worst.t + '」が響いた。' : '') : r.stars === 1 ? 'かろうじて黒字。' + (worst ? '「' + worst.t + '」で工数を使いすぎた。' : '') + '次は、提出の前に仕様書をもう一度照合しよう。' : '赤字だ。' + (worst ? 'いちばん大きかったのは「' + worst.t + '」。' : '') + '見落とし1件は、レビュー1回よりずっと高くつく。';
+    render('<div class="pagehead"><div><h1>検収・精算</h1><p class="sub">' + def.t + '(客先：' + run.con.c + ')</p></div></div>' +
+      '<section class="sheet result"><p class="stars" style="font-size:1.5rem">' + starStr(r.stars) + '</p><p class="score num"' + (r.profit > 0 ? '' : ' style="color:var(--red)"') + '>' + man(r.profit).replace('万円', '') + '<small> 万円の' + (r.profit > 0 ? '利益' : '赤字') + '(利益率 ' + r.rate + '%)</small></p>' +
+      (run.up ? '<p><span class="bigstamp">昇格</span></p><p>部の利益が伸びて、<b>' + run.up + '</b>になりました。</p>' : '') +
+      '<table class="t ledger">' + row('売上', '契約金額', man(r.fee)) + (r.add ? row('', '変更・追加の契約', '+' + man(r.add)) : '') +
+      row('原価', '標準の工数 ' + hrs(run.base), '') + (run.extra ? row('', '手戻り ' + hrs(run.extra), '') : '') + (run.addH ? row('', (run.addH > 0 ? '追加の仕事 ' : '流用による削減 ') + hrs(run.addH), '') : '') + row('', '合計 ' + hrs(r.hours) + ' × 0.8万円', '−' + man(r.cost)) +
+      (r.late ? row('遅延損害金', r.late + '日の遅れ', '−' + man(r.ld)) : '') + row('利益', '計画は ' + man(r.planProfit), man(r.profit), 'sum') + '</table>' +
+      '<p style="margin-top:10px"><b>上司より：</b>' + boss + '</p><p class="sub">顧客の信頼 ' + st.job.trust + '(' + (r.trust >= 0 ? '+' : '') + r.trust + ')　部の利益 ' + man(jobTotal()) + ' / 目標 ' + man(Job.goal) + '</p></section>' +
+      '<h3 style="margin-top:14px">工程ごとの記録</h3><ul class="finds">' + run.log.map(l => '<li class="' + (l.h > 0 ? 'err' : 'ok') + '"><b>' + Job.STEP[l.s] + '</b>　' + l.t + (l.h ? '(' + (l.h > 0 ? '+' : '') + hrs(l.h) + ')' : '') + '</li>').join('') + '</ul>' +
+      '<div class="stack" style="margin-top:14px">' + (nx && jobOpen(n + 1) ? '<button class="btn pri" id="jn">次の案件「' + nx.t + '」へ</button>' : '') +
+      '<button class="btn' + (nx && jobOpen(n + 1) ? '' : ' pri') + '" id="jr">この案件を、もう一度受ける<small>仕様も誤りも変わります</small></button><button class="btn ghost" data-go="jobs" style="text-align:center">案件の一覧へ</button></div>', 'home', true);
+    const jn = $('#jn'); if (jn) jn.addEventListener('click', () => { run = null; go('jb/' + nx.id); });
+    $('#jr').addEventListener('click', () => { run = null; vJob(def.id); });
   }
 
   /* ---------- 学ぶ ---------- */
@@ -247,16 +395,17 @@
       }
     }
     function done(ok, rightText) {
-      const q = qs[i]; record(q.id, ok); if (ok) okN++; else wrongs.push({ q: q.q, a: rightText, e: q.exp });
+      const q = qs[i]; record(q.id, ok); if (ok) okN++; else wrongs.push({ q: q.q, a: rightText, e: q.exp, ref: q });
       const lastQ = i === qs.length - 1;
       $('#judge').innerHTML = '<div class="judge' + (ok ? '' : ' ng') + '"><h3>' + (ok ? '正解' : '不正解') + '</h3>' +
         (ok ? '' : '<p><b>正しくは：</b>' + esc(rightText) + '</p>') + (q.exp ? '<p>' + esc(q.exp) + '</p>' : '') + '</div>' +
-        '<button class="btn pri" id="nx" style="margin-top:12px">' + (lastQ ? '結果を見る' : '次の問題へ') + '</button>';
+        '<button class="btn pri" id="nx" style="margin-top:12px">' + (lastQ ? (cfg.onEnd ? '次の工程へ' : '結果を見る') : '次の問題へ') + '</button>';
       const nx = $('#nx'); nx.addEventListener('click', () => { i++; if (i < qs.length) show(); else end(); });
       nx.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
     function end() {
       pending = null;
+      if (cfg.onEnd) { cfg.onEnd(okN, qs.length, wrongs, qs); return; }
       const n = qs.length, pass = okN / n >= PASS; let extra = '', stampNew = false;
       if (cfg.chapter) {
         const r = st.ch[cfg.chapter] || (st.ch[cfg.chapter] = { best: 0 });
@@ -343,15 +492,15 @@
     $('#dOrd').addEventListener('click', () => startQuiz({ title: '手順ならべ', qs: shuffle(ALL.filter(q => q.type === 'order')) }));
   }
   function vBoard(id) {
-    const task = DRAFT.find(t => t.id === id); if (!task) return vDraft();
-    const group = DRAFT.filter(t => (t.kind || '') === (task.kind || '')), idx = group.indexOf(task), gs = task.g || [9, 7];
+    const task = typeof id === 'object' ? id : DRAFT.find(t => t.id === id); if (!task) return vDraft();
+    const group = task.onDone ? [task] : DRAFT.filter(t => (t.kind || '') === (task.kind || '')), idx = group.indexOf(task), gs = task.g || [9, 7];
     const W = gs[0], H = gs[1], CS = Math.floor(304 / (W - 1)), OX = 30, OY = 26, VW = OX + (W - 1) * CS + 16, VH = OY + (H - 1) * CS + 16;
     const TYPES = ['C', 'N', 'S', 'D', 'K'], CLS = { K: 'k', S: 's', D: 'm d', C: 'c', N: 'c2' }, nm = { K: '太い実線', S: '細い実線', D: '破線', C: '一点鎖線', N: '二点鎖線' };
     const PENS = [['C', '一点鎖線', 'C'], ['K', '太い実線', 'K'], ['S', '細い実線', 'S'], ['D', '破線', 'D'], ['N', '二点鎖線', 'C2'], ['X', '消しゴム', '']];
     const blank = () => ({ K: {}, S: {}, D: {}, C: {}, N: {} });
     const edges = function (x1, y1, x2, y2) { const r = []; if (y1 === y2) for (let x = Math.min(x1, x2); x < Math.max(x1, x2); x++) r.push('h' + x + ',' + y1); else for (let y = Math.min(y1, y2); y < Math.max(y1, y2); y++) r.push('v' + x1 + ',' + y); return r; };
     const expand = function (specs) { const m = blank(); specs.forEach(s => edges(s[1], s[2], s[3], s[4]).forEach(e => { m[s[0]][e] = 1; })); return m; };
-    const given = expand(task.given), need = expand(task.need); let user = expand(task.init || []), pen = task.init ? 'X' : 'C', start = null, hint = false, solved = false, tries = 0;
+    const given = expand(task.given), need = expand(task.need); let user = expand(task.init || []), pen = task.init ? 'X' : 'C', start = null, hint = false, solved = false, tries = 0, hintN = 0;
     const px = x => OX + x * CS, py = y => OY + y * CS;
     function paths(m, extra) {
       let s = '';
@@ -378,7 +527,7 @@
       '<section class="sheet" style="margin-top:10px"><p>' + task.h + '</p></section>' +
       '<div class="pens">' + PENS.map(p => '<button class="pen" data-p="' + p[0] + '" aria-pressed="' + (p[0] === pen) + '"><svg class="sv" viewBox="0 0 64 12">' + (p[0] === 'X' ? '<path class="s r" d="M22 2L42 10M42 2L22 10"/>' : LNS[p[2]]) + '</svg>' + p[1] + '</button>').join('') + '</div>' +
       '<div class="board" id="bd"></div><div id="msg"></div>' +
-      '<div class="stack" style="margin-top:10px"><button class="btn pri" id="chk">判定する</button><div class="row">' + (task.test ? '' : '<button class="btn ghost" id="hintB" style="text-align:center">お手本を重ねる</button>') + '<button class="btn ghost" id="clr" style="text-align:center">' + (task.init ? 'はじめの状態に戻す' : '全部消す') + '</button></div></div>', 'draft', true);
+      '<div class="stack" style="margin-top:10px"><button class="btn pri" id="chk">' + (task.onDone ? '上司に見せる(判定)' : '判定する') + '</button><div class="row">' + (task.test && !task.onDone ? '' : '<button class="btn ghost" id="hintB" style="text-align:center">' + (task.onDone ? '先輩に手本を見せてもらう' : 'お手本を重ねる') + '</button>') + '<button class="btn ghost" id="clr" style="text-align:center">' + (task.init ? 'はじめの状態に戻す' : '全部消す') + '</button></div></div>', 'draft', true);
     draw();
     $$('.pen', view).forEach(b => b.addEventListener('click', function () { pen = b.dataset.p; start = null; $$('.pen', view).forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); }));
     $('#bd').addEventListener('click', function (ev) {
@@ -393,7 +542,7 @@
       start = null; $('#msg').innerHTML = ''; draw();
     });
     $('#clr').addEventListener('click', () => { user = expand(task.init || []); start = null; solved = false; $('#msg').innerHTML = ''; $('#chk').style.display = ''; draw(); });
-    const hb = $('#hintB'); if (hb) hb.addEventListener('click', function () { hint = !hint; this.textContent = hint ? 'お手本を隠す' : 'お手本を重ねる'; draw(); });
+    const hb = $('#hintB'); if (hb) hb.addEventListener('click', function () { hint = !hint; if (hint) hintN++; this.textContent = hint ? 'お手本を隠す' : (task.onDone ? '先輩に手本を見せてもらう' : 'お手本を重ねる'); draw(); });
     $('#chk').addEventListener('click', function () {
       const out = []; let wrongType = 0; const missE = {}, extraE = {}; tries++;
       TYPES.forEach(function (t) {
@@ -408,10 +557,10 @@
       Object.keys(xc).forEach(t => out.push(nm[t] + 'が余分です(' + xc[t] + '区間)'));
       if (out.length) { $('#msg').innerHTML = '<div class="msg ng"><b>まだ直す所があります' + (task.test ? '(判定 ' + tries + '回目)' : '') + '</b><ul>' + out.map(o => '<li>' + o + '</li>').join('') + '</ul></div>'; }
       else {
-        const stars = tries === 1 ? 3 : (tries <= 3 ? 2 : 1); solved = true; st.df[task.id] = task.test ? Math.max(st.df[task.id] || 0, stars) : 1; touchDay(); save(); const nx = group[idx + 1];
+        const stars = tries === 1 ? 3 : (tries <= 3 ? 2 : 1); solved = true; touchDay(); if (!task.onDone) st.df[task.id] = task.test ? Math.max(st.df[task.id] || 0, stars) : 1; save(); const nx = group[idx + 1];
         $('#msg').innerHTML = '<div class="msg"><b class="mk">' + (task.test ? '合格 ' + starStr(stars) + '(判定 ' + tries + '回目)' : '正しく引けました') + '</b><p>' + task.ok + '</p></div>' +
-          '<button class="btn pri" id="nxt" style="margin-top:10px">' + (nx ? '次の課題「' + nx.t + '」へ' : '「引く」の一覧に戻る') + '</button>';
-        $('#nxt').addEventListener('click', () => { if (nx) location.replace('#board/' + nx.id); else back(); });
+          '<button class="btn pri" id="nxt" style="margin-top:10px">' + (task.onDone ? '次の工程へ' : nx ? '次の課題「' + nx.t + '」へ' : '「引く」の一覧に戻る') + '</button>';
+        $('#nxt').addEventListener('click', () => { if (task.onDone) task.onDone(tries, hintN); else if (nx) location.replace('#board/' + nx.id); else back(); });
         $('#chk').style.display = 'none';
       }
       $('#msg').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -603,7 +752,7 @@
     const shaku = function () { const m = parseFloat($('#sM').value), a = parseFloat($('#sA').value); let t = '';
       if (!isNaN(m)) t += f(m) + 'mm ＝ ' + f(m / 303.03) + '尺 ＝ ' + f(m / 1818.18) + '間'; if (!isNaN(a)) t += (t ? '。' : '') + f(a) + '㎡ ＝ ' + f(a / 3.30579) + '坪'; $('#sO').textContent = t; };
     ['sM', 'sA'].forEach(i => $('#' + i).addEventListener('input', shaku)); shaku();
-    $('#reset').addEventListener('click', function () { if (confirm('承認印・級・習得した問題の記録をすべて消します。元に戻せません。消しますか?')) { try { localStorage.removeItem(KEY); } catch (e) { /* 何もしない */ } load(); toast('記録を消しました'); go('home'); } });
+    $('#reset').addEventListener('click', function () { if (confirm('案件の利益・職位・承認印・級・習得した問題の記録をすべて消します。元に戻せません。消しますか?')) { try { localStorage.removeItem(KEY); } catch (e) { /* 何もしない */ } load(); run = null; toast('記録を消しました'); go('home'); } });
   }
 
   /* ---------- 起動 ---------- */
@@ -614,6 +763,12 @@
     if (b.hasAttribute('data-zoom')) { box.classList.toggle('zoom'); b.setAttribute('aria-pressed', box.classList.contains('zoom')); return; }
     $$('[data-sh]', box).forEach(x => x.setAttribute('aria-pressed', x === b)); $$('.sh', box).forEach((x, i) => { x.hidden = i !== +b.dataset.sh; });
   });
+  $('#docbtn').addEventListener('click', openDocs); $('#docx').addEventListener('click', closeDocs);
+  $('#doctabs').addEventListener('click', function (e) {
+    const b = e.target.closest ? e.target.closest('[data-d]') : null; if (!b) return;
+    $$('#doctabs .chip').forEach(x => x.setAttribute('aria-pressed', x === b)); $$('#docbody > div').forEach(x => { x.hidden = x.dataset.d !== b.dataset.d; }); $('#docpane').scrollTop = 0;
+  });
+  if (location.search.indexOf('debug') >= 0) window.__zumen = { run: () => run, quiz: () => pending };   // 動作確認用
   window.addEventListener('hashchange', route);
   route();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () { /* オフライン保存なしでも動く */ });
