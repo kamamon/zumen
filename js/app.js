@@ -138,19 +138,22 @@
     const nextCh = ordered.find(c => !(st.ch[c.id] && st.ch[c.id].cleared)), clN = CHAPTERS.filter(c => st.ch[c.id] && st.ch[c.id].cleared).length;
     const stamps = COURSES.filter(c => chOf(c.id).length).map(c => '<span class="stamp' + (st.cx[c.id] ? ' on' : '') + '" title="' + c.t + '">' + c.t[0] + '</span>').join('');
     const steps = ['①通り芯', '②中心線', '③基礎・機器', '④寸法', '⑤文字・図名'].map((s, i) => '<span style="animation-delay:' + (0.2 + i * 0.7) + 's">' + s + '</span>').join('');
-    const total = jobTotal(), nJob = Job.defs.filter(j => jobBest(j.id).s >= 1).length, ni = Job.defs.findIndex((j, n) => jobOpen(n) && !(jobBest(j.id).s >= 1)), nj = Job.defs[ni < 0 ? Job.defs.length - 1 : ni];
+    const total = jobTotal(), nJob = Job.defs.filter(j => jobBest(j.id).s >= 1).length, nd = nextOf('d'), nw = nextOf('w'), gb = genbaInfo();
     let nextBtn;
     if (nextCh) { const co = COURSES.find(c => c.id === nextCh.course); nextBtn = '<button class="btn" data-go="ch/' + nextCh.id + '">' + co.t + '「' + nextCh.title + '」を学ぶ<small>講義を読んで、確認テストで承認印をもらう</small></button>'; }
     else nextBtn = '<button class="btn" data-go="read">図面を読んで腕を保つ<small>全章の承認印がそろいました</small></button>';
     render(
       '<div class="drawing"><div class="frame"><i class="cm t"></i><i class="cm b"></i><i class="cm l"></i><i class="cm r"></i>' +
-      '<div class="hero"><h1>図面道場</h1><p class="sub">機械・据付設計の担当として、仕様書どおりに描き、見抜き、部の利益を出す。</p>' + Job.hero + '<div class="steps">' + steps + '</div></div>' +
-      '<div class="titleblock"><div class="k">所属</div><div class="v wide">設計部 機械・据付設計課</div>' +
+      '<div class="hero"><h1>図面道場</h1><p class="sub">設計、据付工事、現場監督まで。図面どおりに描き、見抜き、段取りして、部の利益を出す。</p>' + Job.hero + '<div class="steps">' + steps + '</div></div>' +
+      '<div class="titleblock"><div class="k">所属</div><div class="v wide">設計・工事部 機械据付課</div>' +
       '<div class="k">職位</div><div class="v">' + jobTitle() + '</div><div class="k">顧客の信頼</div><div class="v num end">' + st.job.trust + '</div>' +
       '<div class="k">部の利益</div><div class="v num">' + man(total) + '</div><div class="k">案件</div><div class="v num end">' + nJob + ' / ' + Job.defs.length + '</div>' +
       '<div class="k">今期の目標</div><div class="v wide"><div class="gauge"><i style="width:' + Math.max(0, Math.min(100, total / Job.goal * 100)) + '%"></i></div><span class="num">' + man(total) + ' / ' + man(Job.goal) + '</span></div>' +
+      '<div class="k">現場監督</div><div class="v wide">経歴 <span class="num">' + gb.n + ' / 5</span> 現場(' + gb.title + ')</div>' +
       '<div class="k last">研修の印</div><div class="v wide last"><div class="stamps">' + stamps + '</div></div></div></div></div>' +
-      '<div class="stack" style="margin-top:14px"><button class="btn pri" data-go="jb/' + nj.id + '">' + (ni < 0 ? '案件をもう一度受ける' : '次の案件を受ける') + '<small>' + nj.t + '(客先：' + nj.c + ')</small></button>' +
+      '<div class="stack" style="margin-top:14px"><button class="btn' + (nd.all && !nw.all ? '' : ' pri') + '" data-go="jb/' + nd.def.id + '">' + (nd.all ? '設計の案件を、もう一度受ける' : '設計の案件を受ける') + '<small>' + nd.done + ' / ' + nd.n + '件　' + nd.def.t + '(客先：' + nd.def.c + ')</small></button>' +
+      '<button class="btn' + (nd.all && !nw.all ? ' pri' : '') + '" data-go="jb/' + nw.def.id + '">' + (nw.all ? '据付工事の案件を、もう一度受ける' : '据付工事の案件を受ける') + '<small>' + nw.done + ' / ' + nw.n + '件　' + nw.def.t + '(元請け：' + nw.def.pc + ')</small></button>' +
+      '<a class="btn" href="genba/index.html">現場監督として、建築の現場を回す<small>段取り八分　経歴 ' + gb.n + ' / 5 現場(' + gb.title + ')。着工前の準備から引渡しまで</small></a>' +
       '<button class="btn" data-go="jobs">案件の一覧<small>受けた案件の利益と評価</small></button></div>' +
       '<h2 style="margin-top:20px">研修</h2><p class="sub">仕事で使う知識と腕を、ここで鍛える。習得 ' + ok + ' / ' + tot + '問、章の印 ' + clN + ' / ' + CHAPTERS.length + '、' + rankName() + '、連続 ' + streak() + '日</p>' +
       '<div class="stack" style="margin-top:8px">' + nextBtn +
@@ -171,26 +174,41 @@
   const hrs = v => (Math.round(v * 10) / 10) + 'h';
   const jobBest = id => st.job.best[id] || {};
   const jobTotal = () => Math.round(Job.defs.reduce((a, j) => a + (jobBest(j.id).p || 0), 0) * 10) / 10;
-  const jobOpen = i => i === 0 || jobBest(Job.defs[i - 1].id).s >= 1;
+  const jobOpen = i => { const d = Job.defs[i]; let p = null; for (let n = 0; n < i; n++) if (Job.defs[n].trk === d.trk) p = Job.defs[n]; return !p || jobBest(p.id).s >= 1; };
+  const nextOf = trk => { const a = Job.defs.filter(j => j.trk === trk), n = a.find(j => !(jobBest(j.id).s >= 1)); return { def: n || a[a.length - 1], all: !n, done: a.filter(j => jobBest(j.id).s >= 1).length, n: a.length }; };
+  /* 現場監督ゲーム(genba/)の記録を読む。同じ端末の保存分 */
+  function genbaInfo() {
+    let n = 0;
+    try { const g = JSON.parse(localStorage.getItem('genba-note-v1') || 'null'), d = g && g.game && g.game.career && g.game.career.done; if (d) n = Object.keys(d).length; } catch (e) {}
+    return { n: Math.min(5, n), title: ['新人', '担当', '主任', '工事主任', '所長'][Math.min(4, n)] };
+  }
+  const logT = l => l.t + (l.h ? '(' + (l.h > 0 ? '+' : '') + hrs(l.h) + ')' : '') + (l.y ? '(費用 ' + (l.y > 0 ? '+' : '−') + man(Math.abs(l.y)) + ')' : '');
+  const logBad = l => !!l.bad || l.h > 0 || (l.y > 0 && !l.g);
   function jobTitle() { const t = jobTotal(); let r = Job.titles[0][1]; Job.titles.forEach(x => { if (t >= x[0]) r = x[1]; }); return r; }
   function setDocs() {
     const d = Job.docs(run);
     $('#doctabs').innerHTML = d.map((a, i) => '<button class="chip" data-d="' + i + '" aria-pressed="' + (i === 0) + '">' + a[0] + '</button>').join('');
     $('#docbody').innerHTML = d.map((a, i) => '<div data-d="' + i + '"' + (i ? ' hidden' : '') + '>' + a[1] + '</div>').join('');
+    $('#docbtn').innerHTML = run.works ? '仕様書<br>歩掛表' : '仕様書<br>契約書'; $('#docbtn').setAttribute('aria-label', run.works ? '工事仕様書・歩掛表・注文書を開く' : '仕様書と契約書を開く');
   }
   function openDocs() { if (!run) return; $('#docpane').hidden = false; $('#docpane').scrollTop = 0; }
   function closeDocs() { const p = $('#docpane'); if (p) p.hidden = true; }
   function vJobs() {
     if (run && run.done) run = null;
-    const rows = Job.defs.map(function (j, i) {
-      const b = jobBest(j.id), open = jobOpen(i);
-      return '<button class="item"' + (open ? ' data-go="jb/' + j.id + '"' : ' disabled style="opacity:.5"') + '><span class="no">' + (i + 1) + '</span><span class="body"><b>' + j.t + '</b><span>' +
-        (open ? '客先 ' + j.c + '　契約 ' + Job.feeOf(j) + '万円　計画利益 ' + man(Job.planP(j)) : '前の案件で利益を出すと、受けられます') + '</span></span><span class="state" style="text-align:right">' +
+    const rowsOf = trk => Job.defs.map(function (j, i) {
+      if (j.trk !== trk) return '';
+      const b = jobBest(j.id), open = jobOpen(i), no = Job.defs.filter(x => x.trk === trk).indexOf(j) + 1;
+      return '<button class="item"' + (open ? ' data-go="jb/' + j.id + '"' : ' disabled style="opacity:.5"') + '><span class="no">' + no + '</span><span class="body"><b>' + j.t + '</b><span>' +
+        (open ? (trk === 'w' ? '元請け ' + j.pc + '　発注者 ' + j.c + '　計画利益 約' + j.pp + '万円' : '客先 ' + j.c + '　契約 ' + Job.feeOf(j) + '万円　計画利益 ' + man(Job.planP(j))) : '前の案件で利益を出すと、受けられます') + '</span></span><span class="state" style="text-align:right">' +
         (b.s != null ? '<span class="stars">' + starStr(b.s) + '</span><br><span class="tag' + (b.p > 0 ? '' : ' red') + '">' + man(b.p) + '</span>' : (open ? '<span class="tag">未着手</span>' : '')) + '</span></button>';
     }).join('');
+    const gb = genbaInfo();
     render('<div class="pagehead"><div><h1>案件の一覧</h1><p class="sub">部の利益 ' + man(jobTotal()) + '(今期の目標 ' + man(Job.goal) + ')　職位：' + jobTitle() + '　顧客の信頼 ' + st.job.trust + '</p></div></div>' +
-      '<section class="sheet flat"><p>案件ごとに、仕様書と契約書が渡されます。<b>使った工数(h)×0.8万円が原価</b>。読み違い、描き直し、見落としは「手戻り」として工数に乗り、利益を削ります。同じ案件を受け直すと、仕様も誤りも変わります。記録は、利益のいちばん良かった回が残ります。</p></section>' +
-      '<div class="list">' + rows + '</div>', 'home');
+      '<section class="sheet flat"><p>同じ案件を受け直すと、仕様も誤りも変わります。記録は、利益のいちばん良かった回が残ります。</p></section>' +
+      '<h2 style="margin-top:18px">設計の案件</h2><p class="sub">仕様書と契約書のとおりに描き、レビューし、後輩の図面を見る。<b>使った工数(h)×0.8万円が原価</b>。読み違い、描き直し、見落としは「手戻り」として工数に乗ります。</p><div class="list">' + rowsOf('d') + '</div>' +
+      '<h2 style="margin-top:22px">据付工事の案件</h2><p class="sub">人工を拾って見積り、据付座標図と吊搬図を固め、道工具と搬入を手配し、元請け・下請けと調整して、施工を管理する。原価は、担当の工数に、<b>労務費・クレーン・道工具・運搬の直接工事費</b>が加わります。手配もれや調整の誤りは、手待ちや、やり直しの費用になります。</p><div class="list">' + rowsOf('w') + '</div>' +
+      '<h2 style="margin-top:22px">現場監督</h2><p class="sub">建築工事の現場を、着工前の準備から引渡しまで回す。工程・安全・品質・原価の4つを見ながら、段取りを決める。</p>' +
+      '<div class="list"><a class="item" href="genba/index.html"><span class="no">現</span><span class="body"><b>段取り八分　現場監督ゲーム</b><span>RC造・S造の建物 5現場。図面一式、用語、道具、現場の手帳つき</span></span><span class="state" style="text-align:right"><span class="tag">' + gb.n + ' / 5</span><br><span class="tag">' + gb.title + '</span></span></a></div>', 'home');
   }
   function vJob(id) {
     const n = Job.defs.findIndex(j => j.id === id), def = Job.defs[n]; if (!def || !jobOpen(n)) return vJobs();
@@ -198,22 +216,26 @@
     if (run.done) return jobLedger();
     const used = run.spent + run.extra + run.addH, room = run.limit + run.slack - used, last = run.i >= def.steps.length;
     const flow = def.steps.map(function (k, m) {
-      const lg = run.log.filter(l => l.s === k).map(l => l.t + (l.h ? '(' + (l.h > 0 ? '+' : '') + hrs(l.h) + ')' : '')).join('、');
+      const lg = run.log.filter(l => l.s === k).map(logT).join('、');
       return '<li class="' + (m < run.i ? 'done' : m === run.i ? 'cur' : '') + '"><b>' + (m + 1) + '. ' + Job.STEP[k] + '</b><span>標準 ' + hrs(Job.BASE[k] * def.size) + (m < run.i ? '　' + (lg || '手戻りなし') : '') + '</span></li>';
     }).join('') + '<li class="' + (last ? 'cur' : '') + '"><b>' + (def.steps.length + 1) + '. 検収・精算</b><span>売上と原価を締めて、利益を出す</span></li>';
-    render(head(def.t, '客先：' + run.con.c + '　件名：' + run.con.w) +
+    render(head(def.t, (run.works ? '元請け：' + run.con.c + '　発注者：' + def.c : '客先：' + run.con.c) + '　件名：' + run.con.w) +
       '<section class="sheet flat" style="margin-top:8px"><p>' + def.lead + (run.k > 1 ? ' <b>顧客の信頼が高いので、契約金額が5%上がっています。</b>' : run.k < 1 ? ' <b>顧客の信頼が低いので、契約金額を5%値引きされています。</b>' : '') + '</p></section>' +
       '<div class="kv"><div><small>契約金額</small><b class="num">' + man(run.con.fee + run.con.fee * run.add) + '</b></div><div><small>計画の工数(原価 0.8万円/h)</small><b class="num">' + hrs(run.plan) + '</b></div>' +
-      '<div><small>使った工数</small><b class="num">' + hrs(used) + '</b></div><div><small>納期までの余裕</small><b class="num"' + (room < 0 ? ' style="color:var(--red)"' : '') + '>' + (room < 0 ? '遅れ ' + hrs(-room) : hrs(room)) + '</b></div></div>' +
+      '<div><small>使った工数</small><b class="num">' + hrs(used) + '</b></div><div><small>納期までの余裕</small><b class="num"' + (room < 0 ? ' style="color:var(--red)"' : '') + '>' + (room < 0 ? '遅れ ' + hrs(-room) : hrs(room)) + '</b></div>' +
+      (run.works ? '<div><small>直接工事費(労務・クレーン・道工具・運搬)</small><b class="num">' + man(run.direct) + '</b></div><div><small>追加の費用(手待ち・やり直し)</small><b class="num"' + (run.xcost > 0 ? ' style="color:var(--red)"' : '') + '>' + man(run.xcost) + '</b></div>' : '') + '</div>' +
       '<ol class="flow">' + flow + '</ol>' +
       '<div class="stack" style="margin-top:14px"><button class="btn pri" id="jgo">' + (last ? '検収・精算へ' : (run.i + 1) + '. ' + Job.STEP[def.steps[run.i]]) + '</button>' +
-      '<button class="btn ghost" id="jdoc" style="text-align:center">仕様書・契約書を開く</button></div>', 'home', true);
+      '<button class="btn ghost" id="jdoc" style="text-align:center">' + (run.works ? '工事仕様書・歩掛表・注文書を開く' : '仕様書・契約書を開く') + '</button></div>', 'home', true);
     $('#jgo').addEventListener('click', jobDo); $('#jdoc').addEventListener('click', openDocs);
   }
   function jobDo() {
     const def = run.def, k = def.steps[run.i], sz = def.size;
     if (!k) return jobClose();
-    const add = function (h, t) { if (h) run.extra += h; run.log.push({ s: k, h: h, t: t }); };
+    const add = function (h, t, y, bad) { if (h) run.extra += h; if (y) run.xcost = (run.xcost || 0) + y; run.log.push({ s: k, h: h, t: t, y: y || 0, bad: bad ? 1 : 0 }); };
+    const quiz = function (title, qs, eh, ey, label, after) {
+      pending = { title: title, qs: qs, onEnd: function (ok, n) { const ng = n - ok; if (ng) add(eh * sz * ng, label + ' ' + ng + '件', ey * ng, 1); (after || fin)(); } }; vQuiz();
+    };
     const fin = function () { run.spent += Job.BASE[k] * sz; run.i++; touchDay(); save(); vJob(run.id); };
     if (k === 'read') {
       pending = { title: '仕様書と契約書を読む。右下のボタンで、いつでも見られます', qs: Job.readQs(run.sp, run.con, def.nq), onEnd: function (ok, n) { if (n - ok) add((n - ok) * sz, '読み違い ' + (n - ok) + '件'); fin(); } }; vQuiz();
@@ -225,16 +247,73 @@
           const bad = wrongs.some(w => w.ref === q), r = bad ? q.ev.loss : q.ev.gain;
           if (r.trust) run.trust += r.trust;
           if (r.slack) run.slack += r.slack * sz;
-          if (bad) add((r.h || 0) * sz, r.t || '客先への対応を誤った');
+          if (bad) add((r.h || 0) * sz, r.t || '客先への対応を誤った', 0, 1);
           else { if (r.fee) run.add += r.fee; if (r.h) run.addH += r.h * sz; if (r.t) run.log.push({ s: k, h: 0, t: r.t + (r.fee ? '(売上 +' + man(run.con.fee * r.fee) + ')' : '') }); }
+        });
+        fin();
+      } }; vQuiz();
+    } else if (k === 'est') quiz('人工を拾って見積る。歩掛・単価表は、右下のボタンで見られます', Job.estQs(run), 1.5, 0, '見積の計算違い(やり直し)');
+    else if (k === 'coord') quiz('据付座標を出す。通り芯と配置計画は、右下のボタンで見られます', Job.coordQs(run.site), 1, 0, '座標の計算違い', () => jobReview(k, add, fin));
+    else if (k === 'lift') quiz('吊搬計画を立てる。性能表は、右下のボタンの「吊り計画」にあります', Job.liftQs(run.lp), 1, 0, '吊り計画の計算違い', () => jobReview(k, add, fin));
+    else if (k === 'tools') jobTools(add, fin);
+    else if (k === 'carry') quiz('搬入・搬出を計画する。搬入口と機器の外形は、工事仕様書にあります', Job.carryQs(run, def.ncq), 0, Job.RATE, '搬入計画の誤り(当日の手待ち)');
+    else if (k === 'exec') quiz('施工を管理する', Job.execQs(run, def.nx), 1, Job.RATE, '施工管理の判断の誤り');
+    else if (k === 'sub') {
+      pending = { title: '元請け・下請けと調整する。注文書の条件に照らして決める', qs: Job.subQs(def.ns), onEnd: function (ok, n, wrongs, qs) {
+        qs.forEach(function (q) {
+          const bad = wrongs.some(w => w.ref === q), r = bad ? q.ev.loss : q.ev.gain;
+          if (r.trust) run.trust += r.trust;
+          if (r.slack) run.slack += r.slack * sz;
+          if (bad) add(0, r.t || '調整を誤った', r.y || 0, 1);
+          else { if (r.fee) run.add += r.fee; if (r.y) run.xcost += r.y; if (r.t) run.log.push({ s: k, h: 0, y: r.y || 0, g: 1, t: r.t + (r.fee ? '(売上 +' + man(run.con.fee * r.fee) + ')' : '') }); }
         });
         fin();
       } }; vQuiz();
     } else jobReview(k, add, fin);
   }
+  /* 道工具の手配。要る物だけを選ぶ */
+  function jobTools(add, fin) {
+    const list = run.tools, on = {}; let done = false;
+    render(head('道工具を手配する', '工事仕様書の「作業の条件」「機器表」を見て、この工事に要る物だけを選ぶ') +
+      '<section class="sheet flat" style="margin-top:8px"><p>手配する物をタップして選びます。<b>忘れ物は、当日の手待ち(1件 ' + man(Job.RATE) + ')</b>。要らない物を手配すると、損料と運搬の無駄(1件 0.5万円)。</p></section>' +
+      '<div class="chips" style="margin-top:8px"><button class="chip" id="dc">仕様書を開く</button></div><p id="stat" class="sub"></p>' +
+      '<div class="list" id="tl">' + list.map((t, i) => '<button class="item pick" data-i="' + i + '" aria-pressed="false"><span class="no"></span><span class="body"><b>' + t.n + '</b></span></button>').join('') + '</div>' +
+      '<div id="res"></div><ul class="finds" id="finds"></ul><button class="btn pri" id="end" style="margin-top:12px">この内容で手配する</button>', 'home', true);
+    const stat = () => { $('#stat').innerHTML = '手配する物 <b class="num">' + Object.keys(on).filter(i => on[i]).length + '</b>点'; };
+    stat();
+    $('#dc').addEventListener('click', openDocs);
+    $('#tl').addEventListener('click', function (ev) {
+      const b = ev.target.closest('.pick'); if (!b || done) return;
+      const i = b.dataset.i; on[i] = !on[i]; b.setAttribute('aria-pressed', !!on[i]); stat();
+    });
+    $('#end').addEventListener('click', function () {
+      done = true;
+      const lost = list.filter((t, i) => t.need && !on[i]), extra = list.filter((t, i) => !t.need && on[i]);
+      if (lost.length) add(0, '道工具の忘れ物 ' + lost.length + '件(当日の手待ち)', lost.length * Job.RATE, 1);
+      if (extra.length) add(0, '要らない道工具の手配 ' + extra.length + '件', extra.length * 0.5, 1);
+      if (!lost.length && !extra.length) add(0, '過不足なく手配');
+      $('#tl').style.display = 'none'; $('#stat').innerHTML = ''; this.style.display = 'none';
+      $('#finds').innerHTML = list.map(function (t, i) {
+        const bad = (t.need && !on[i]) || (!t.need && on[i]);
+        return '<li class="' + (bad ? 'err' : 'ok') + '"><b>' + (t.need ? (on[i] ? '手配した：' : '忘れ物：') : (on[i] ? '要らない：' : '手配しない：')) + t.n + '</b><br>' + t.why + '</li>';
+      }).sort((a, b) => (a.indexOf('class="err"') >= 0 ? 0 : 1) - (b.indexOf('class="err"') >= 0 ? 0 : 1)).join('');
+      $('#res').innerHTML = '<section class="sheet"><h2>' + (lost.length || extra.length ? '忘れ物 ' + lost.length + '件、要らない手配 ' + extra.length + '件' : '過不足なく手配できた') + '</h2><p>' +
+        (lost.length ? '忘れた物は当日に取りに戻り、その間、作業員が待ちました。追加の費用 ' + man(lost.length * Job.RATE) + '。' : '') + (extra.length ? '使わない物の損料と運搬で ' + man(extra.length * 0.5) + '。' : '') + (!lost.length && !extra.length ? '追加の費用はありません。' : '') +
+        '道工具は、作業の手順を1つずつ思い浮かべて拾います。</p></section><button class="btn pri" id="rnx" style="margin-top:10px">次の工程へ</button>';
+      $('#rnx').addEventListener('click', fin);
+      $('#res').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+  }
   /* 図面のレビュー。誤りの数は分からない。指摘を終えるまで、当たり外れも分からない */
   function jobReview(kind, add, fin) {
-    const jr = kind === 'junior', rv = jr ? run.jr : run.rv, def = run.def, sz = def.size, keys = Object.keys(rv.errs), marks = []; let done = false;
+    const jr = kind === 'junior', rv = jr ? run.jr : kind === 'coord' ? run.cs : kind === 'lift' ? run.ls : run.rv, vb = rv.vb || [400, 560], def = run.def, sz = def.size, keys = Object.keys(rv.errs), marks = []; let done = false;
+    const C = {
+      review: { t: '自分の図面をレビューする', s: run.sp.tag + ' の据付図。仕様書と照合する。', m: '', ok: '仕様書どおり。', end: '指摘を終えて、提出する', out: '客先の検査で指摘されました。', y: 0 },
+      junior: { t: '後輩の図面をチェックする', s: '後輩が描いた ' + (run.sp2 ? run.sp2.tag : '') + ' の据付図。「仕様書(後輩の担当)」と照合する。', m: '後輩の図面は、<b>製図のきまり</b>(線の種類、線の太さ、寸法の抜け)も見ます。', ok: '仕様書どおり。きまりにも合っている。', end: '指摘を終えて、後輩に戻す', out: 'そのまま客先へ出て、指摘されました。', y: 0 },
+      shop: { t: '据付の施工図をチェックする', s: '設計担当が描いた ' + run.sp.tag + ' の据付図。右下のボタンの「据付図」の仕様と照合する。', m: 'この図面で基礎の墨を出し、アンカーを打ちます。<b>製図のきまり</b>(線の種類、線の太さ、寸法の抜け)も見ます。', ok: '仕様どおり。きまりにも合っている。', end: '指摘を終えて、施工図を承認する', out: '現場で墨を出してから見つかり、やり直しになりました。', y: Job.RATE },
+      coord: { t: '据付座標図をチェックする', s: '仕様書の「通り芯」「配置計画」と照合する。', m: '座標表の数字は、通り芯までの距離を足して確かめます。図の寸法と表が合っているかも見ます。', ok: '配置計画どおり。', end: '指摘を終えて、座標図を出す', out: '機器を据えてから見つかり、据え直しになりました。', y: Job.RATE },
+      lift: { t: '吊搬図をチェックする', s: '右下のボタンの「吊り計画」の条件・性能表と照合する。', m: '表の数字は、計算し直して確かめます。図に描くべき物(敷板、立入禁止、合図者)の抜けも見ます。', ok: '吊り計画の条件どおり。', end: '指摘を終えて、吊搬図を元請けに出す', out: '元請けの安全担当に指摘され、クレーンの日を取り直しました。', y: Job.CRANE_DAY / 2 }
+    }[kind];
     const shape = (it, cls, dash) => (it.w ? '<rect x="' + (it.x - it.w / 2) + '" y="' + (it.y - it.h / 2) + '" width="' + it.w + '" height="' + it.h + '" rx="4"' : '<circle cx="' + it.x + '" cy="' + it.y + '" r="' + it.r + '"') + ' class="' + cls + '" style="stroke-width:2.2;fill:none' + (dash ? ';stroke-dasharray:5 4' : '') + '"/>';
     function paint() {
       let o = ''; marks.forEach(it => { o += shape(it, done && rv.errs[it.k] ? 'r' : 'bl'); });
@@ -242,17 +321,17 @@
       $('#kzs').innerHTML = rv.svg.replace('</svg>', o + '</svg>');
       $('#stat').innerHTML = done ? '' : '指摘 <b class="num">' + marks.length + '</b>件' + (def.showN ? '　(研修：この図面の誤りは ' + keys.length + 'か所)' : '') + '　もう一度タップで取り消し';
     }
-    render(head(jr ? '後輩の図面をチェックする' : '自分の図面をレビューする', (jr ? '後輩が描いた ' + run.sp2.tag + ' の据付図。「仕様書(後輩の担当)」と照合する。' : run.sp.tag + ' の据付図。仕様書と照合する。') + '違う所をタップ') +
-      '<section class="sheet flat" style="margin-top:8px"><p>寸法・文字・線をタップして指摘します。' + (jr ? '後輩の図面は、<b>製図のきまり</b>(線の種類、線の太さ、寸法の抜け)も見ます。' : '') + '見落としは客先で見つかり、<b>1件につき ' + hrs(3 * sz) + '</b> の手戻り。誤りでない所への指摘は、1件 ' + hrs(0.5 * sz) + '。</p></section>' +
+    render(head(C.t, C.s + '違う所をタップ') +
+      '<section class="sheet flat" style="margin-top:8px"><p>寸法・文字・線をタップして指摘します。' + C.m + '見落としは後で見つかり、<b>1件につき ' + hrs(3 * sz) + '</b> の手戻り' + (C.y ? 'と、やり直しの費用 ' + man(C.y) : '') + '。誤りでない所への指摘は、1件 ' + hrs(0.5 * sz) + '。</p></section>' +
       '<div class="chips" style="margin-top:8px"><button class="chip" id="zm" aria-pressed="false">拡大</button><button class="chip" id="dc">仕様書を開く</button></div>' +
       '<p id="stat" class="sub"></p><div class="kz" id="kzs" style="margin-top:4px"></div><div id="res"></div><ul class="finds" id="finds"></ul>' +
-      '<button class="btn pri" id="end" style="margin-top:12px">' + (jr ? '指摘を終えて、後輩に戻す' : '指摘を終えて、提出する') + '</button>', 'home', true);
+      '<button class="btn pri" id="end" style="margin-top:12px">' + C.end + '</button>', 'home', true);
     paint();
     $('#zm').addEventListener('click', function () { const z = $('#kzs').classList.toggle('zoom'); this.setAttribute('aria-pressed', z); });
     $('#dc').addEventListener('click', openDocs);
     $('#kzs').addEventListener('click', function (ev) {
       if (done) return;
-      const r = $('svg', this).getBoundingClientRect(), x = (ev.clientX - r.left) * 400 / r.width, y = (ev.clientY - r.top) * 560 / r.height; let best = null, bd = 1e9;
+      const r = $('svg', this).getBoundingClientRect(), x = (ev.clientX - r.left) * vb[0] / r.width, y = (ev.clientY - r.top) * vb[1] / r.height; let best = null, bd = 1e9;
       rv.items.forEach(function (it) {
         const d = it.w ? (Math.abs(x - it.x) <= it.w / 2 + 3 && Math.abs(y - it.y) <= it.h / 2 + 2 ? Math.abs(y - it.y) / it.h : 9) : Math.hypot(x - it.x, y - it.y) / (it.r + 4);
         if (d <= 1 && d < bd) { bd = d; best = it; }
@@ -264,15 +343,15 @@
     $('#end').addEventListener('click', function () {
       done = true; paint();
       const hit = marks.filter(it => rv.errs[it.k]), fa = marks.length - hit.length, miss = keys.length - hit.length;
-      if (miss) { run.miss += miss; add(miss * 3 * sz, '見落とし ' + miss + '件'); }
-      if (fa) add(fa * 0.5 * sz, '誤りでない所への指摘 ' + fa + '件');
+      if (miss) { run.miss += miss; add(miss * 3 * sz, '見落とし ' + miss + '件', miss * C.y, 1); }
+      if (fa) add(fa * 0.5 * sz, '誤りでない所への指摘 ' + fa + '件', 0, 1);
       if (!miss && !fa) add(0, '誤りをすべて指摘');
       let li = hit.map(it => '<li class="err"><b>指摘どおり：' + it.t + '</b><br>' + rv.errs[it.k] + '</li>').join('');
       rv.items.forEach(it => { if (rv.errs[it.k] && marks.indexOf(it) < 0) li += '<li class="err"><b>見落とし：' + it.t + '</b><br>' + rv.errs[it.k] + '</li>'; });
-      marks.forEach(it => { if (!rv.errs[it.k]) li += '<li class="ok"><b>誤りではない：' + it.t + '</b><br>' + (jr ? '仕様書どおり。きまりにも合っている。' : '仕様書どおり。') + '</li>'; });
+      marks.forEach(it => { if (!rv.errs[it.k]) li += '<li class="ok"><b>誤りではない：' + it.t + '</b><br>' + C.ok + '</li>'; });
       $('#finds').innerHTML = li; this.style.display = 'none';
       $('#res').innerHTML = '<section class="sheet"><h2>' + (miss ? '見落とし ' + miss + '件' : '誤り ' + keys.length + 'か所をすべて指摘') + '</h2><p>誤り ' + keys.length + 'か所のうち、' + hit.length + 'か所を指摘。' + (fa ? '誤りでない所への指摘が ' + fa + '件。' : '') +
-        (miss ? '見落とした誤りは、' + (jr ? 'そのまま客先へ出て、指摘されました。' : '客先の検査で指摘されました。') + '手戻り ' + hrs(miss * 3 * sz) + '。' : '手戻りはありません。') + '</p></section>' +
+        (miss ? '見落とした誤りは、' + C.out + '手戻り ' + hrs(miss * 3 * sz) + (C.y ? '、費用 ' + man(miss * C.y) : '') + '。' : '手戻りはありません。') + '</p></section>' +
         '<button class="btn pri" id="rnx" style="margin-top:10px">' + (jr ? '後輩に、直し方を伝える' : '次の工程へ') + '</button>';
       $('#rnx').addEventListener('click', function () {
         if (!jr) return fin();
@@ -289,20 +368,25 @@
     jobLedger();
   }
   function jobLedger() {
-    const r = run.res, def = run.def, n = Job.defs.indexOf(def), nx = Job.defs[n + 1], row = (a, b, c, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + a + '</td><td>' + b + '</td><td class="n">' + c + '</td></tr>';
-    const worst = run.log.filter(l => l.h > 0).sort((a, b) => b.h - a.h)[0];
-    const boss = r.stars === 3 ? '計画を上回る利益。手戻りを出さないことが、いちばんの原価低減だ。' : r.stars === 2 ? '利益は出たが、計画には届かなかった。' + (worst ? '「' + worst.t + '」が響いた。' : '') : r.stars === 1 ? 'かろうじて黒字。' + (worst ? '「' + worst.t + '」で工数を使いすぎた。' : '') + '次は、提出の前に仕様書をもう一度照合しよう。' : '赤字だ。' + (worst ? 'いちばん大きかったのは「' + worst.t + '」。' : '') + '見落とし1件は、レビュー1回よりずっと高くつく。';
-    render('<div class="pagehead"><div><h1>検収・精算</h1><p class="sub">' + def.t + '(客先：' + run.con.c + ')</p></div></div>' +
+    const r = run.res, def = run.def, n = Job.defs.indexOf(def), nx = Job.defs.slice(n + 1).find(d => d.trk === def.trk), nxOpen = !!nx && jobOpen(Job.defs.indexOf(nx)), wk = !!run.works, other = !nx ? (wk ? null : nextOf('w')) : null, row = (a, b, c, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + a + '</td><td>' + b + '</td><td class="n">' + c + '</td></tr>';
+    const lc = l => (l.h > 0 ? l.h * 0.8 : 0) + (l.y > 0 && !l.g ? l.y : 0), worst = run.log.filter(l => lc(l) > 0).sort((a, b) => lc(b) - lc(a))[0];
+    const boss = r.stars === 3 ? '計画を上回る利益。手戻りを出さないことが、いちばんの原価低減だ。' : r.stars === 2 ? '利益は出たが、計画には届かなかった。' + (worst ? '「' + worst.t + '」が響いた。' : '') : r.stars === 1 ? 'かろうじて黒字。' + (worst ? '「' + worst.t + '」で工数を使いすぎた。' : '') + (wk ? '次は、手配と届けを、前の日までに1つずつ確かめよう。' : '次は、提出の前に仕様書をもう一度照合しよう。') : '赤字だ。' + (worst ? 'いちばん大きかったのは「' + worst.t + '」。' : '') + (wk ? '段取りの抜けは、当日の人工と損料になって返ってくる。' : '見落とし1件は、レビュー1回よりずっと高くつく。');
+    render('<div class="pagehead"><div><h1>検収・精算</h1><p class="sub">' + def.t + '(' + (wk ? '元請け：' : '客先：') + run.con.c + ')</p></div></div>' +
       '<section class="sheet result"><p class="stars" style="font-size:1.5rem">' + starStr(r.stars) + '</p><p class="score num"' + (r.profit > 0 ? '' : ' style="color:var(--red)"') + '>' + man(r.profit).replace('万円', '') + '<small> 万円の' + (r.profit > 0 ? '利益' : '赤字') + '(利益率 ' + r.rate + '%)</small></p>' +
       (run.up ? '<p><span class="bigstamp">昇格</span></p><p>部の利益が伸びて、<b>' + run.up + '</b>になりました。</p>' : '') +
       '<table class="t ledger">' + row('売上', '契約金額', man(r.fee)) + (r.add ? row('', '変更・追加の契約', '+' + man(r.add)) : '') +
-      row('原価', '標準の工数 ' + hrs(run.base), '') + (run.extra ? row('', '手戻り ' + hrs(run.extra), '') : '') + (run.addH ? row('', (run.addH > 0 ? '追加の仕事 ' : '流用による削減 ') + hrs(run.addH), '') : '') + row('', '合計 ' + hrs(r.hours) + ' × 0.8万円', '−' + man(r.cost)) +
+      row('原価', '標準の工数 ' + hrs(run.base), '') + (run.extra ? row('', '手戻り ' + hrs(run.extra), '') : '') + (run.addH ? row('', (run.addH > 0 ? '追加の仕事 ' : '流用による削減 ') + hrs(run.addH), '') : '') + row('', (wk ? '担当の工数 ' : '合計 ') + hrs(r.hours) + ' × 0.8万円', '−' + man(r.hours * 0.8)) +
+      (wk ? row('', '直接工事費(労務 ' + man(run.est.A) + '、クレーン・道工具 ' + man(run.est.B) + '、運搬 ' + man(run.direct - run.est.A - run.est.B) + ')', '−' + man(r.direct)) : '') +
+      (r.xcost ? row('', r.xcost > 0 ? '追加の費用(手待ち、やり直し、追加の作業)' : '費用の削減', (r.xcost > 0 ? '−' : '+') + man(Math.abs(r.xcost))) : '') +
       (r.late ? row('遅延損害金', r.late + '日の遅れ', '−' + man(r.ld)) : '') + row('利益', '計画は ' + man(r.planProfit), man(r.profit), 'sum') + '</table>' +
       '<p style="margin-top:10px"><b>上司より：</b>' + boss + '</p><p class="sub">顧客の信頼 ' + st.job.trust + '(' + (r.trust >= 0 ? '+' : '') + r.trust + ')　部の利益 ' + man(jobTotal()) + ' / 目標 ' + man(Job.goal) + '</p></section>' +
-      '<h3 style="margin-top:14px">工程ごとの記録</h3><ul class="finds">' + run.log.map(l => '<li class="' + (l.h > 0 ? 'err' : 'ok') + '"><b>' + Job.STEP[l.s] + '</b>　' + l.t + (l.h ? '(' + (l.h > 0 ? '+' : '') + hrs(l.h) + ')' : '') + '</li>').join('') + '</ul>' +
-      '<div class="stack" style="margin-top:14px">' + (nx && jobOpen(n + 1) ? '<button class="btn pri" id="jn">次の案件「' + nx.t + '」へ</button>' : '') +
-      '<button class="btn' + (nx && jobOpen(n + 1) ? '' : ' pri') + '" id="jr">この案件を、もう一度受ける<small>仕様も誤りも変わります</small></button><button class="btn ghost" data-go="jobs" style="text-align:center">案件の一覧へ</button></div>', 'home', true);
+      '<h3 style="margin-top:14px">工程ごとの記録</h3><ul class="finds">' + run.log.map(l => '<li class="' + (logBad(l) ? 'err' : 'ok') + '"><b>' + Job.STEP[l.s] + '</b>　' + logT(l) + '</li>').join('') + '</ul>' +
+      '<div class="stack" style="margin-top:14px">' + (nxOpen ? '<button class="btn pri" id="jn">次の案件「' + nx.t + '」へ</button>' : '') +
+      (other && r.stars >= 1 ? '<button class="btn pri" id="jo">据付工事の案件へ<small>' + other.def.t + '</small></button>' : '') +
+      (wk && !nx && r.stars >= 1 ? '<a class="btn pri" href="genba/index.html">現場監督として、建築の現場を回す<small>段取り八分 現場監督ゲームへ</small></a>' : '') +
+      '<button class="btn' + (nxOpen || (!nx && r.stars >= 1) ? '' : ' pri') + '" id="jr">この案件を、もう一度受ける<small>仕様も誤りも変わります</small></button><button class="btn ghost" data-go="jobs" style="text-align:center">案件の一覧へ</button></div>', 'home', true);
     const jn = $('#jn'); if (jn) jn.addEventListener('click', () => { run = null; go('jb/' + nx.id); });
+    const jo = $('#jo'); if (jo) jo.addEventListener('click', () => { run = null; go('jb/' + other.def.id); });
     $('#jr').addEventListener('click', () => { run = null; vJob(def.id); });
   }
 

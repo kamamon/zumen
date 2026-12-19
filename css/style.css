@@ -284,3 +284,11 @@ table.doc{background:var(--sheet)}table.doc td.no{white-space:nowrap;font-weight
 .con h4{margin-top:12px;font-size:.92rem;font-weight:900}.con p{font-size:.9rem;margin-top:2px;line-height:1.7}
 .kz.zoom{overflow:auto;-webkit-overflow-scrolling:touch;max-height:74vh}.kz.zoom svg{width:200%;max-width:none}
 table.ledger td.n{text-align:right;white-space:nowrap}table.ledger tr.sum td{font-weight:900;border-top:2px solid var(--ink)}
+
+/* 工事案件：道工具の手配、リンクのボタン */
+a.btn,a.item{text-decoration:none;color:inherit}
+a.btn.pri{color:#fff}
+.item.pick .no{width:24px;height:24px;border:2px solid var(--ink);background:#fff;font-size:1rem;line-height:20px}
+.item.pick[aria-pressed="true"]{background:#FFF6BF}
+.item.pick[aria-pressed="true"] .no{background:var(--blue);color:#fff}
+.item.pick[aria-pressed="true"] .no::before{content:"✓"}

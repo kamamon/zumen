@@ -323,8 +323,9 @@ const Job = (function () {
     '<text x="60" y="194" class="lg">P-101 据付図</text><text x="150" y="194" class="sm">1:10</text><path class="m" d="M60 198H176"/></g>', '0 0 330 202');
 
   /* ── 案件 ── */
-  const BASE = { read: 2, draft: 8, review: 3, junior: 10, client: 2 };
-  const STEP = { read: '仕様書と契約書を読む', draft: '製図する', review: '自分の図面をレビューする', junior: '後輩の図面をチェックする', client: '客先に対応する' };
+  const BASE = { read: 2, draft: 8, review: 3, junior: 10, client: 2, est: 3, shop: 3, coord: 3, lift: 4, tools: 1, carry: 2, sub: 2, exec: 3 };
+  const STEP = { read: '仕様書と契約書を読む', draft: '製図する', review: '自分の図面をレビューする', junior: '後輩の図面をチェックする', client: '客先に対応する',
+    est: '人工を拾って見積る', shop: '据付の施工図をチェックする', coord: '据付座標図をつくる', lift: '吊搬計画を立てる', tools: '道工具を手配する', carry: '搬入・搬出を計画する', sub: '元請け・下請けと調整する', exec: '施工を管理する' };
   const ALL = ['read', 'draft', 'review', 'junior', 'client'];
   const defs = [
     { id: 'j1', t: '研修：ポンプ据付図のレビュー', c: 'A化学', w: '第2工場 ポンプ更新', kind: 'pump', steps: ['read', 'review'], size: 1, nq: 3, ne: 2, showN: true, lead: '先輩が描いた据付図を、仕様書と照合する。まず、仕事の流れをつかむ。' },
@@ -364,11 +365,13 @@ const Job = (function () {
   /* 精算。工数(h)×0.8万円が原価 */
   function settle(run) {
     const hours = f(run.base + run.extra + run.addH), over = Math.max(0, hours - run.limit - run.slack), late = Math.ceil(over / 8 - 1e-9);
-    const fee = run.con.fee, add = f(fee * run.add), ldAmt = f(fee * Math.min(run.con.cap, late * run.con.ld) / 100), cost = f(hours * 0.8), profit = f(fee + add - cost - ldAmt);
-    const planProfit = f(fee - run.plan * 0.8), stars = profit >= planProfit ? 3 : (profit >= planProfit * 0.5 ? 2 : (profit > 0 ? 1 : 0));
+    const direct = run.direct || 0, xcost = f(run.xcost || 0);
+    const fee = run.con.fee, add = f(fee * run.add), ldAmt = f(fee * Math.min(run.con.cap, late * run.con.ld) / 100), cost = f(hours * 0.8 + direct + xcost), profit = f(fee + add - cost - ldAmt);
+    const planProfit = f(fee - run.plan * 0.8 - direct), stars = profit >= planProfit ? 3 : (profit >= planProfit * 0.5 ? 2 : (profit > 0 ? 1 : 0));
     const trust = (run.miss === 0 ? 3 : -2 * run.miss) + run.trust - (late > 0 ? 3 : 0);
-    return { hours: hours, late: late, fee: fee, add: add, ld: ldAmt, cost: cost, profit: profit, planProfit: planProfit, stars: stars, trust: trust, rate: Math.round(profit / (fee + add) * 100) };
+    return { direct: direct, xcost: xcost, hours: hours, late: late, fee: fee, add: add, ld: ldAmt, cost: cost, profit: profit, planProfit: planProfit, stars: stars, trust: trust, rate: Math.round(profit / (fee + add) * 100) };
   }
   return { hero: hero, defs: defs, STEP: STEP, BASE: BASE, start: start, docs: docs, board: board, readQs: readQs, clientQs: clientQs, coachQ: coachQ, settle: settle, titles: titles, goal: goal, feeOf: feeOf, planH: planH, planP: planP,
-    _t: { mkSpec: mkSpec, mkReview: mkReview, sheet: sheet, KINDS: KINDS, FKEYS: FKEYS, RULES: RULES } };
+    _t: { mkSpec: mkSpec, mkReview: mkReview, sheet: sheet, specDoc: specDoc, KINDS: KINDS, FKEYS: FKEYS, RULES: RULES, baseH: baseH, planH: planH },
+    _d: { f: f, ln: ln, pa: pa, rc: rc, ci: ci, tx: tx, dot: dot, dh: dh, dvt: dvt, bal: bal, THIN: THIN, T1: T1, rnd: rnd, pick: pick, shuf: shuf } };
 })();
