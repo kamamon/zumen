@@ -279,7 +279,7 @@ body.injob #view{padding-bottom:104px}
 .dochd .chips{flex:1;padding:0}
 #docbody{max-width:640px;margin:0 auto}
 .dochead{font-weight:900;font-size:1.05rem;margin-top:14px;line-height:1.5}.dochead small{font-weight:500;color:var(--sub);font-size:.8rem}
-table.doc{background:var(--sheet)}table.doc td.no{white-space:nowrap;font-weight:700;color:var(--sub);width:1%}table.doc td.k{font-weight:700;white-space:nowrap}table.doc th.sec{text-align:left}
+table.doc{background:var(--sheet)}table.doc td.no{white-space:nowrap;font-weight:700;color:var(--sub);width:1%}table.doc td.k{font-weight:700;white-space:nowrap}table.doc.wrap td.k{white-space:normal;min-width:6.5em}table.doc td small{display:block;font-weight:500;color:var(--sub);line-height:1.5}table.doc th.sec{text-align:left}
 .con{background:var(--sheet);border:1px solid var(--ink);padding:4px 14px 14px;margin-top:10px}
 .con h4{margin-top:12px;font-size:.92rem;font-weight:900}.con p{font-size:.9rem;margin-top:2px;line-height:1.7}
 .kz.zoom{overflow:auto;-webkit-overflow-scrolling:touch;max-height:74vh}.kz.zoom svg{width:200%;max-width:none}
@@ -292,3 +292,17 @@ a.btn.pri{color:#fff}
 .item.pick[aria-pressed="true"]{background:#FFF6BF}
 .item.pick[aria-pressed="true"] .no{background:var(--blue);color:#fff}
 .item.pick[aria-pressed="true"] .no::before{content:"✓"}
+
+/* RA表のチェック */
+.racard{border:2px solid var(--ink);background:var(--sheet);margin-top:10px;padding:10px 12px 12px}
+.racard h3{font-size:1rem;font-weight:900;line-height:1.45}
+.racard .hz{color:var(--sub);font-size:.86rem;line-height:1.5;margin-top:2px}
+.rarow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:.9rem}
+.rarow>span{flex:none;width:4.5em;font-size:.72rem;font-weight:700;color:var(--sub)}
+.rarow>i{font-style:normal;font-size:.86rem;white-space:nowrap}
+.rf{border:1.5px solid var(--line);background:#fff;padding:6px 8px;font-weight:700;font-size:.9rem;line-height:1.5;text-align:left;min-height:40px;color:var(--ink)}
+.rf.txt{flex:1;min-width:0}
+.rf[aria-pressed="true"]{border-color:var(--blue);box-shadow:inset 0 0 0 1.5px var(--blue);background:#EAF1FB}
+.rf.hit{border-color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red);background:#FDECEE}
+.rf.miss{border:2px dashed var(--red);box-shadow:none;background:#fff}
+.rf[disabled]{opacity:1;cursor:default}

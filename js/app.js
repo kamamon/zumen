@@ -191,7 +191,15 @@
     $('#docbody').innerHTML = d.map((a, i) => '<div data-d="' + i + '"' + (i ? ' hidden' : '') + '>' + a[1] + '</div>').join('');
     $('#docbtn').innerHTML = run.works ? '仕様書<br>歩掛表' : '仕様書<br>契約書'; $('#docbtn').setAttribute('aria-label', run.works ? '工事仕様書・歩掛表・注文書を開く' : '仕様書と契約書を開く');
   }
-  function openDocs() { if (!run) return; $('#docpane').hidden = false; $('#docpane').scrollTop = 0; }
+  function openDocs() {
+    if (!run) return; $('#docpane').hidden = false; $('#docpane').scrollTop = 0;
+    const b = $('#doctabs .chip[aria-pressed="true"]'); if (b && b.scrollIntoView) b.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }
+  const DOCTAB = { est: '歩掛・単価', shop: '据付図', coord: '仕様書', lift: '吊り計画', ra: 'RA基準', chem: '材料', legal: '手続き', tools: '仕様書', carry: '仕様書', sub: '注文書', exec: '仕様書' };
+  function docTab(name) {
+    const b = $$('#doctabs .chip').filter(x => x.textContent === name)[0]; if (!b) return;
+    $$('#doctabs .chip').forEach(x => x.setAttribute('aria-pressed', x === b)); $$('#docbody > div').forEach(x => { x.hidden = x.dataset.d !== b.dataset.d; });
+  }
   function closeDocs() { const p = $('#docpane'); if (p) p.hidden = true; }
   function vJobs() {
     if (run && run.done) run = null;
@@ -232,6 +240,7 @@
   function jobDo() {
     const def = run.def, k = def.steps[run.i], sz = def.size;
     if (!k) return jobClose();
+    if (DOCTAB[k]) docTab(DOCTAB[k]);
     const add = function (h, t, y, bad) { if (h) run.extra += h; if (y) run.xcost = (run.xcost || 0) + y; run.log.push({ s: k, h: h, t: t, y: y || 0, bad: bad ? 1 : 0 }); };
     const quiz = function (title, qs, eh, ey, label, after) {
       pending = { title: title, qs: qs, onEnd: function (ok, n) { const ng = n - ok; if (ng) add(eh * sz * ng, label + ' ' + ng + '件', ey * ng, 1); (after || fin)(); } }; vQuiz();
@@ -255,7 +264,19 @@
     } else if (k === 'est') quiz('人工を拾って見積る。歩掛・単価表は、右下のボタンで見られます', Job.estQs(run), 1.5, 0, '見積の計算違い(やり直し)');
     else if (k === 'coord') quiz('据付座標を出す。通り芯と配置計画は、右下のボタンで見られます', Job.coordQs(run.site), 1, 0, '座標の計算違い', () => jobReview(k, add, fin));
     else if (k === 'lift') quiz('吊搬計画を立てる。性能表は、右下のボタンの「吊り計画」にあります', Job.liftQs(run.lp), 1, 0, '吊り計画の計算違い', () => jobReview(k, add, fin));
-    else if (k === 'tools') jobTools(add, fin);
+    else if (k === 'tools') jobPick({ list: run.tools, t: '道工具を手配する', s: '工事仕様書の「作業の条件」「機器表」を見て、この工事に要る物だけを選ぶ',
+      intro: '手配する物をタップして選びます。<b>忘れ物は、当日の手待ち(1件 ' + man(Job.RATE) + ')</b>。要らない物を手配すると、損料と運搬の無駄(1件 0.5万円)。', unit: '手配する物', end: 'この内容で手配する',
+      lostY: Job.RATE, extraY: 0.5, extraH: 0, lostT: '道工具の忘れ物', lostNote: '(当日の手待ち)', extraT: '要らない道工具の手配', okT: '過不足なく手配', tag: ['手配した', '忘れ物', '要らない', '手配しない'],
+      head: (l, e) => (l || e ? '忘れ物 ' + l + '件、要らない手配 ' + e + '件' : '過不足なく手配できた'),
+      body: (l, e) => (l ? '忘れた物は当日に取りに戻り、その間、作業員が待ちました。追加の費用 ' + man(l * Job.RATE) + '。' : '') + (e ? '使わない物の損料と運搬で ' + man(e * 0.5) + '。' : '') + (!l && !e ? '追加の費用はありません。' : '') + '道工具は、作業の手順を1つずつ思い浮かべて拾います。' }, add, fin);
+    else if (k === 'ra') quiz('リスクアセスメントの考え方。基準は、右下のボタンの「RA基準」で見られます', Job.raQs(), 1, 0, 'RAの考え方の誤り', () => jobRA(add, fin));
+    else if (k === 'chem') quiz('危険物・化学物質の取扱いを決める。持込み材料とSDSは、右下のボタンの「材料」にあります', Job.chemQs(run, def.nh), 1, Job.RATE, '危険物・化学物質の扱いの誤り(是正と手待ち)');
+    else if (k === 'legal') jobPick({ list: run.legal, t: '法令の手続きを段取りする', s: '右下のボタンの「手続き」「材料」で工事の条件を確かめ、この工事に要る手続きだけを選ぶ',
+      intro: '段取りする手続きをタップして選びます。<b>もれた手続きは、作業の中止と是正(1件 ' + man(Job.RATE * 2) + ')</b>になり、信頼も下がります。要らない書類づくりは、1件 ' + hrs(sz) + ' の無駄。', unit: '段取りする手続き', end: 'この内容で段取りする',
+      lostY: Job.RATE * 2, extraY: 0, extraH: sz, lostTrust: -1, lostT: '手続きのもれ', lostNote: '(作業の中止と是正)', extraT: '要らない手続きの書類づくり', okT: '要る手続きを、もれなく段取り', tag: ['段取りした', 'もれ', '要らない', '対象外'],
+      head: (l, e) => (l || e ? '手続きのもれ ' + l + '件、要らない手続き ' + e + '件' : '要る手続きを、もれなく段取りできた'),
+      body: (l, e) => (l ? 'もれた手続きは、当日に元請けや役所から指摘され、作業が止まりました。追加の費用 ' + man(l * Job.RATE * 2) + '。' : '') + (e ? '対象外の書類づくりに ' + hrs(e * sz) + '。' : '') + (!l && !e ? '追加の費用はありません。' : '') + '手続きは、見積と計画の段階で一覧にして、期限から逆算します。' }, add,
+      () => quiz('手続きの出し先と期限', Job.legalQs(), 1, 0, '出し先・期限の誤り'));
     else if (k === 'carry') quiz('搬入・搬出を計画する。搬入口と機器の外形は、工事仕様書にあります', Job.carryQs(run, def.ncq), 0, Job.RATE, '搬入計画の誤り(当日の手待ち)');
     else if (k === 'exec') quiz('施工を管理する', Job.execQs(run, def.nx), 1, Job.RATE, '施工管理の判断の誤り');
     else if (k === 'sub') {
@@ -271,15 +292,15 @@
       } }; vQuiz();
     } else jobReview(k, add, fin);
   }
-  /* 道工具の手配。要る物だけを選ぶ */
-  function jobTools(add, fin) {
-    const list = run.tools, on = {}; let done = false;
-    render(head('道工具を手配する', '工事仕様書の「作業の条件」「機器表」を見て、この工事に要る物だけを選ぶ') +
-      '<section class="sheet flat" style="margin-top:8px"><p>手配する物をタップして選びます。<b>忘れ物は、当日の手待ち(1件 ' + man(Job.RATE) + ')</b>。要らない物を手配すると、損料と運搬の無駄(1件 0.5万円)。</p></section>' +
-      '<div class="chips" style="margin-top:8px"><button class="chip" id="dc">仕様書を開く</button></div><p id="stat" class="sub"></p>' +
+  /* 要る物だけを選ぶ画面(道工具の手配、法令の手続き) */
+  function jobPick(c, add, after) {
+    const list = c.list, on = {}; let done = false;
+    render(head(c.t, c.s) +
+      '<section class="sheet flat" style="margin-top:8px"><p>' + c.intro + '</p></section>' +
+      '<div class="chips" style="margin-top:8px"><button class="chip" id="dc">資料を開く</button></div><p id="stat" class="sub"></p>' +
       '<div class="list" id="tl">' + list.map((t, i) => '<button class="item pick" data-i="' + i + '" aria-pressed="false"><span class="no"></span><span class="body"><b>' + t.n + '</b></span></button>').join('') + '</div>' +
-      '<div id="res"></div><ul class="finds" id="finds"></ul><button class="btn pri" id="end" style="margin-top:12px">この内容で手配する</button>', 'home', true);
-    const stat = () => { $('#stat').innerHTML = '手配する物 <b class="num">' + Object.keys(on).filter(i => on[i]).length + '</b>点'; };
+      '<div id="res"></div><ul class="finds" id="finds"></ul><button class="btn pri" id="end" style="margin-top:12px">' + c.end + '</button>', 'home', true);
+    const stat = () => { $('#stat').innerHTML = c.unit + ' <b class="num">' + Object.keys(on).filter(i => on[i]).length + '</b>件'; };
     stat();
     $('#dc').addEventListener('click', openDocs);
     $('#tl').addEventListener('click', function (ev) {
@@ -288,18 +309,54 @@
     });
     $('#end').addEventListener('click', function () {
       done = true;
-      const lost = list.filter((t, i) => t.need && !on[i]), extra = list.filter((t, i) => !t.need && on[i]);
-      if (lost.length) add(0, '道工具の忘れ物 ' + lost.length + '件(当日の手待ち)', lost.length * Job.RATE, 1);
-      if (extra.length) add(0, '要らない道工具の手配 ' + extra.length + '件', extra.length * 0.5, 1);
-      if (!lost.length && !extra.length) add(0, '過不足なく手配');
+      const lost = list.filter((t, i) => t.need && !on[i]).length, extra = list.filter((t, i) => !t.need && on[i]).length;
+      if (lost) { add(0, c.lostT + ' ' + lost + '件' + (c.lostNote || ''), lost * c.lostY, 1); if (c.lostTrust) run.trust += c.lostTrust * lost; }
+      if (extra) add(extra * c.extraH, c.extraT + ' ' + extra + '件', extra * c.extraY, 1);
+      if (!lost && !extra) add(0, c.okT);
       $('#tl').style.display = 'none'; $('#stat').innerHTML = ''; this.style.display = 'none';
       $('#finds').innerHTML = list.map(function (t, i) {
         const bad = (t.need && !on[i]) || (!t.need && on[i]);
-        return '<li class="' + (bad ? 'err' : 'ok') + '"><b>' + (t.need ? (on[i] ? '手配した：' : '忘れ物：') : (on[i] ? '要らない：' : '手配しない：')) + t.n + '</b><br>' + t.why + '</li>';
-      }).sort((a, b) => (a.indexOf('class="err"') >= 0 ? 0 : 1) - (b.indexOf('class="err"') >= 0 ? 0 : 1)).join('');
-      $('#res').innerHTML = '<section class="sheet"><h2>' + (lost.length || extra.length ? '忘れ物 ' + lost.length + '件、要らない手配 ' + extra.length + '件' : '過不足なく手配できた') + '</h2><p>' +
-        (lost.length ? '忘れた物は当日に取りに戻り、その間、作業員が待ちました。追加の費用 ' + man(lost.length * Job.RATE) + '。' : '') + (extra.length ? '使わない物の損料と運搬で ' + man(extra.length * 0.5) + '。' : '') + (!lost.length && !extra.length ? '追加の費用はありません。' : '') +
-        '道工具は、作業の手順を1つずつ思い浮かべて拾います。</p></section><button class="btn pri" id="rnx" style="margin-top:10px">次の工程へ</button>';
+        return [bad ? 0 : 1, '<li class="' + (bad ? 'err' : 'ok') + '"><b>' + c.tag[t.need ? (on[i] ? 0 : 1) : (on[i] ? 2 : 3)] + '：' + t.n + '</b><br>' + t.why + '</li>'];
+      }).sort((a, b) => a[0] - b[0]).map(a => a[1]).join('');
+      $('#res').innerHTML = '<section class="sheet"><h2>' + c.head(lost, extra) + '</h2><p>' + c.body(lost, extra) + '</p></section><button class="btn pri" id="rnx" style="margin-top:10px">次の工程へ</button>';
+      $('#rnx').addEventListener('click', after);
+      $('#res').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+  }
+  /* RA表のチェック。下請けが出したリスクアセスメント表の、誤りをタップで指摘する */
+  function jobRA(add, fin) {
+    const ra = run.ra, def = run.def, sz = def.size, keys = Object.keys(ra.errs), on = {}; let done = false;
+    const cell = (k, t, wide) => '<button class="rf' + (wide ? ' txt' : '') + '" data-k="' + k + '" aria-pressed="false">' + t + '</button>';
+    render(head('RA表をチェックする', '下請けが出した、リスクアセスメント表。「RA基準」に照らして、おかしい所をタップ') +
+      '<section class="sheet flat" style="margin-top:8px"><p>点数、レベル、低減措置、対策後の見積りを見ます。<b>点数はかけ算</b>で確かめ、レベルⅢの危険に対策が足りているか、対策で下がらないものを下げていないかを見ます。見落としは元請けの安全担当に差し戻され、<b>1件につき ' + hrs(2 * sz) + '</b> の手戻り。誤りでない所への指摘は、1件 ' + hrs(0.5 * sz) + '。</p></section>' +
+      '<div class="chips" style="margin-top:8px"><button class="chip" id="dc">RA基準を開く</button></div><p id="stat" class="sub"></p>' +
+      '<div id="ras">' + ra.rows.map(function (r, i) {
+        return '<section class="racard"><h3>' + (i + 1) + '. ' + r.h.w + '</h3><p class="hz">危険：' + r.h.hz + '</p>' +
+          '<div class="rarow"><span>見積り</span><i>重篤度' + r.S + '×可能性' + r.P + '＝</i>' + cell('pt' + i, r.pt + '点') + cell('lv' + i, 'レベル' + r.lv) + '</div>' +
+          '<div class="rarow"><span>低減措置</span>' + cell('ms' + i, r.ms, 1) + '</div>' +
+          '<div class="rarow"><span>対策後</span>' + cell('af' + i, '重篤度 ' + r.S2 + ' × 可能性 ' + r.P2 + ' ＝ ' + r.pt2 + '点　レベル' + r.lv2, 1) + '</div></section>';
+      }).join('') + '</div><div id="res"></div><ul class="finds" id="finds"></ul><button class="btn pri" id="end" style="margin-top:12px">指摘を終えて、下請けに戻す</button>', 'home', true);
+    const marks = () => Object.keys(on).filter(k => on[k]);
+    const stat = () => { $('#stat').innerHTML = '指摘 <b class="num">' + marks().length + '</b>件' + (def.showR ? '　(研修：この表の誤りは ' + keys.length + 'か所)' : '') + '　もう一度タップで取り消し'; };
+    stat();
+    $('#dc').addEventListener('click', openDocs);
+    $('#ras').addEventListener('click', function (ev) {
+      const b = ev.target.closest('.rf'); if (!b || done) return;
+      const k = b.dataset.k; on[k] = !on[k]; b.setAttribute('aria-pressed', !!on[k]); stat();
+    });
+    $('#end').addEventListener('click', function () {
+      done = true;
+      const mk = marks(), hit = mk.filter(k => ra.errs[k]), fa = mk.filter(k => !ra.errs[k] && !ra.free[k]), miss = keys.filter(k => !on[k]);
+      if (miss.length) { run.miss += miss.length; add(miss.length * 2 * sz, 'RA表の見落とし ' + miss.length + '件', 0, 1); }
+      if (fa.length) add(fa.length * 0.5 * sz, '誤りでない所への指摘 ' + fa.length + '件', 0, 1);
+      if (!miss.length && !fa.length) add(0, 'RA表の誤りをすべて指摘');
+      $$('#ras .rf').forEach(function (b) { const k = b.dataset.k; b.disabled = true; if (ra.errs[k]) b.classList.add(on[k] ? 'hit' : 'miss'); });
+      $('#finds').innerHTML = hit.map(k => '<li class="err"><b>指摘どおり：' + ra.names[k] + '</b><br>' + ra.errs[k] + '</li>').join('') +
+        miss.map(k => '<li class="err"><b>見落とし：' + ra.names[k] + '</b><br>' + ra.errs[k] + '</li>').join('') +
+        fa.map(k => '<li class="ok"><b>誤りではない：' + ra.names[k] + '</b><br>基準どおり。</li>').join('');
+      this.style.display = 'none'; $('#stat').innerHTML = '';
+      $('#res').innerHTML = '<section class="sheet"><h2>' + (miss.length ? '見落とし ' + miss.length + '件' : '誤り ' + keys.length + 'か所をすべて指摘') + '</h2><p>誤り ' + keys.length + 'か所のうち、' + hit.length + 'か所を指摘。' + (fa.length ? '誤りでない所への指摘が ' + fa.length + '件。' : '') +
+        (miss.length ? '見落とした誤りは、元請けの安全担当に差し戻されました。手戻り ' + hrs(miss.length * 2 * sz) + '。' : '手戻りはありません。') + '</p></section><button class="btn pri" id="rnx" style="margin-top:10px">次の工程へ</button>';
       $('#rnx').addEventListener('click', fin);
       $('#res').scrollIntoView({ block: 'start', behavior: 'smooth' });
     });
